@@ -1,0 +1,248 @@
+---
+title: "API Recipes: Common KarFlows Integration Patterns"
+description: "Practical code examples for ecommerce notifications, login OTP, booking confirmations, delivery receipts, and human handoff flows."
+---
+
+These recipes show how to combine KarFlows APIs for the most common real-world integration patterns. Each recipe is self-contained — pick the ones that match your use case and adapt the payloads to your application's data model.
+
+---
+
+## Ecommerce order confirmation
+
+Send an order confirmation immediately after a purchase is completed. Use the Unified Messaging API with `fallback` mode so the message reaches the customer whether or not they are on WhatsApp.
+
+```json
+{
+  "to": "+255700000000",
+  "text": "Hi Jane, your order #10234 has been received. We'll notify you when it ships.",
+  "channels": ["whatsapp_qr", "whatsapp_meta", "sms"],
+  "deliveryMode": "fallback",
+  "whatsappFrom": "447405993704",
+  "sender": "SHOP",
+  "reference": "order_10234"
+}
+```
+
+**How it works:**
+
+1. KarFlows tries WhatsApp QR first.
+2. If that fails (e.g. the QR session is disconnected), it tries Meta WhatsApp.
+3. If Meta WhatsApp cannot send (e.g. outside the 24-hour window and no approved template), it falls back to SMS.
+4. The `reference` field ties the log entry back to your order ID for reconciliation.
+
+<Tip>
+  Set `reference` to your internal order ID or transaction ID. You can search logs by reference in the KarFlows dashboard and correlate delivery status with your database records.
+</Tip>
+
+---
+
+## Login OTP via WhatsApp with SMS fallback
+
+Use Unified OTP to deliver a login or sign-up code. WhatsApp delivery is faster and has higher read rates; SMS is the safety net.
+
+**Step 1 — Send the OTP from your backend:**
+
+```bash
+curl -X POST "{{baseUrl}}/api/omni/otp/send" \
+  -H "Authorization: Bearer kfmsg_your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+255700000000",
+    "channels": ["whatsapp_qr", "sms"],
+    "deliveryMode": "fallback",
+    "whatsappFrom": "447405993704",
+    "sender": "MYAPP",
+    "length": 6,
+    "expiresIn": 300,
+    "template": "Your login code is {{code}}. It expires in {{minutes}} minutes. Do not share it."
+  }'
+```
+
+**Step 2 — Store `pinId` in your server session:**
+
+```javascript
+// Node.js / Express example
+const response = await karflows.otp.send({ to: phoneNumber, ... });
+req.session.otpPinId = response.data.pinId;
+// Do NOT send pinId to the client
+```
+
+**Step 3 — Verify the code the user enters:**
+
+```bash
+curl -X POST "{{baseUrl}}/api/omni/otp/verify" \
+  -H "Authorization: Bearer kfmsg_your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "pinId": "kfot_abc123xyz",
+    "pin": "837261"
+  }'
+```
+
+**Step 4 — Handle the result:**
+
+```javascript
+if (verifyResponse.success) {
+  // Mark user as verified, issue session/token
+} else {
+  // Show error: response.message contains the reason
+  // e.g. "Invalid OTP", "OTP has expired", "Too many attempts"
+}
+```
+
+<Warning>
+  Never pass `pinId` to the browser or mobile client. Keep it in your server session only. See [OTP security best practices](/apis/otp#security-best-practices) for the full checklist.
+</Warning>
+
+---
+
+## Urgent notification to both WhatsApp and SMS simultaneously
+
+When a message is critical — a fraud alert, an emergency notification, or a time-sensitive payment request — use `deliveryMode: "all"` to send on every channel at once.
+
+```json
+{
+  "to": "+255700000000",
+  "text": "Security alert: a new sign-in was detected on your account. If this wasn't you, change your password immediately.",
+  "channels": ["whatsapp_qr", "sms"],
+  "deliveryMode": "all",
+  "whatsappFrom": "447405993704",
+  "sender": "SECURE"
+}
+```
+
+Use `all` deliberately. Most messages should use `fallback` to avoid billing the customer twice for the same notification.
+
+---
+
+## Booking confirmation with payment link
+
+Use the Unified Messaging API to confirm a booking after availability has been checked and a payment link generated.
+
+```mermaid
+flowchart LR
+  A["Customer submits booking"] --> B["Webhook automation"]
+  B --> C["Save booking variables"]
+  C --> D["Check availability"]
+  D --> E["Send confirmation via Unified API"]
+  E --> F["Send payment link"]
+```
+
+**Confirmation message payload:**
+
+```json
+{
+  "to": "+255700000000",
+  "text": "Your booking for Friday 6pm is confirmed. Complete payment here: https://pay.example.com/b/10234",
+  "channels": ["whatsapp_qr", "whatsapp_meta", "sms"],
+  "deliveryMode": "fallback",
+  "whatsappFrom": "447405993704",
+  "sender": "HOTEL",
+  "reference": "booking_10234"
+}
+```
+
+---
+
+## Delivery receipt webhook handler
+
+Listen for `message.sent` and `message.failed` webhook events to update your database with delivery status in real time.
+
+```javascript
+// Express.js webhook receiver
+const crypto = require('crypto');
+
+app.post('/webhooks/karflows', (req, res) => {
+  const signature = req.headers['x-karflows-signature'];
+  const timestamp  = req.headers['x-karflows-timestamp'];
+  const event      = req.headers['x-karflows-event'];
+  const body       = JSON.stringify(req.body);
+
+  // Verify the signature
+  const expected = 'sha256=' + crypto
+    .createHmac('sha256', process.env.KARFLOWS_WEBHOOK_SECRET)
+    .update(timestamp + '.' + body)
+    .digest('hex');
+
+  if (signature !== expected) {
+    return res.status(401).send('Invalid signature');
+  }
+
+  // Handle events
+  if (event === 'message.sent') {
+    const { reference, channel } = req.body;
+    db.messages.update({ reference }, { status: 'delivered', channel });
+  }
+
+  if (event === 'message.failed') {
+    const { reference } = req.body;
+    db.messages.update({ reference }, { status: 'failed' });
+    // Trigger your own retry logic or alert
+  }
+
+  res.sendStatus(200);
+});
+```
+
+<Note>
+  Always respond with HTTP 200 immediately after signature verification, even if your database update fails. If KarFlows does not receive a 200 within the timeout window, it will retry the delivery. Handle idempotency by checking whether the `reference` has already been processed.
+</Note>
+
+---
+
+## SMS-only OTP for markets with low WhatsApp penetration
+
+When you know a customer is in a market where WhatsApp is less common, send OTP via the standalone SMS OTP API directly.
+
+```bash
+curl -X POST "{{baseUrl}}/api/sms/otp/send" \
+  -H "Authorization: Bearer kfotp_your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+1415000000"
+  }'
+```
+
+Then verify as usual:
+
+```bash
+curl -X POST "{{baseUrl}}/api/sms/otp/verify" \
+  -H "Authorization: Bearer kfotp_your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "pinId": "123456789",
+    "pin": "5821"
+  }'
+```
+
+---
+
+## Human support handoff
+
+When an automated conversation flow cannot resolve a customer's request, hand off to a human agent gracefully.
+
+<Steps>
+  <Step title="Send a handoff message">
+    Notify the customer that they are being transferred to a support agent.
+
+    ```json
+    {
+      "to": "+255700000000",
+      "text": "I'm connecting you with a support agent now. Average wait time is 2 minutes.",
+      "channels": ["whatsapp_qr", "sms"],
+      "deliveryMode": "fallback",
+      "whatsappFrom": "447405993704",
+      "sender": "SUPPORT"
+    }
+    ```
+  </Step>
+  <Step title="Disable automation">
+    Pause the automated flow for this conversation in your KarFlows automation settings so the agent's replies are not overridden.
+  </Step>
+  <Step title="Create an agent task">
+    Create a support ticket or task in your helpdesk system with the conversation history attached.
+  </Step>
+  <Step title="Resume automation when resolved">
+    Once the agent marks the issue resolved, re-enable automation for future messages from this customer.
+  </Step>
+</Steps>

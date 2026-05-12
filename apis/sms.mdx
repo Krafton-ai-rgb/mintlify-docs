@@ -1,0 +1,204 @@
+---
+title: "SMS API: Send Transactional Text Messages"
+description: "Send transactional text messages to any mobile number using the KarFlows SMS REST API. Includes endpoints for balance checks and delivery log queries."
+---
+
+The KarFlows SMS REST API delivers text messages directly to any mobile number worldwide. Use it when you need plain-text delivery without WhatsApp — for example, for customers who do not use WhatsApp or as a standalone notification channel. SMS is text-only; for media, documents, location sharing, or interactive messages, use one of the WhatsApp APIs instead.
+
+## Authentication
+
+Use your SMS API token for every request. This token is separate from the Unified Messaging token.
+
+```http
+Authorization: Bearer kfsms_your_token
+Content-Type: application/json
+```
+
+<Tip>
+  If you want SMS delivery alongside WhatsApp with automatic fallback, use the [Unified Messaging API](/apis/unified) instead of the SMS API directly. The Unified API accepts the same `sender` parameter and manages channel routing for you.
+</Tip>
+
+---
+
+## Send an SMS
+
+```http
+POST /api/sms/send
+```
+
+<ParamField body="to" type="string" required>
+  Recipient phone number in E.164 format, including the country code (e.g. `+255700000000`).
+</ParamField>
+
+<ParamField body="sender" type="string" required>
+  Your approved SMS sender name registered in KarFlows. Must be owned by your account. See [sender name rules](#sender-name-rules) below.
+</ParamField>
+
+<ParamField body="text" type="string" required>
+  The SMS body. Standard SMS segments are 160 characters. Longer messages are split into multiple segments and billed accordingly.
+</ParamField>
+
+<ParamField body="reference" type="string">
+  Your own reference ID for tracking this message in your system. Returned in logs.
+</ParamField>
+
+<ParamField body="callbackUrl" type="string">
+  A URL on your server that KarFlows will POST a delivery status update to when the message status changes.
+</ParamField>
+
+```bash
+curl -X POST "{{baseUrl}}/api/sms/send" \
+  -H "Authorization: Bearer kfsms_your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+255700000000",
+    "sender": "APPROVED",
+    "text": "Your booking is confirmed for Friday at 6pm."
+  }'
+```
+
+### Responses
+
+<Tabs>
+  <Tab title="Success">
+    ```json
+    {
+      "success": true,
+      "message": "SMS accepted",
+      "data": {
+        "reference": "sms_7f3a91bc",
+        "recipient": "255700000000",
+        "sender": "APPROVED",
+        "segments": 1,
+        "status": "sent"
+      }
+    }
+    ```
+
+    <ResponseField name="success" type="boolean" required>
+      `true` when the message was accepted by the gateway.
+    </ResponseField>
+
+    <ResponseField name="data" type="object">
+      <Expandable title="data properties">
+        <ResponseField name="reference" type="string">
+          KarFlows reference ID for this message.
+        </ResponseField>
+        <ResponseField name="recipient" type="string">
+          Normalised recipient number without the leading `+`.
+        </ResponseField>
+        <ResponseField name="sender" type="string">
+          Sender name used for delivery.
+        </ResponseField>
+        <ResponseField name="segments" type="number">
+          Number of SMS segments consumed. Messages over 160 characters are split into multiple segments.
+        </ResponseField>
+        <ResponseField name="status" type="string">
+          Current delivery status. Initial value is `sent`.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Tab>
+  <Tab title="Error">
+    ```json
+    {
+      "success": false,
+      "message": "Sender name is not approved"
+    }
+    ```
+
+    The `message` field describes the specific rejection reason. See [sender name rules](#sender-name-rules) for the full list of rejection causes.
+  </Tab>
+</Tabs>
+
+---
+
+## Sender name rules
+
+KarFlows validates the `sender` value on every request. The API rejects SMS messages when any of the following are true:
+
+- The sender name has not been approved in your KarFlows account.
+- The sender name belongs to a different customer's account.
+- Your account has no remaining SMS balance.
+- Your plan does not include SMS access.
+- The SMS API has been disabled by an administrator.
+
+<Warning>
+  Sender name approval is per-account. You cannot use a sender name registered by another KarFlows customer, even if you know the name.
+</Warning>
+
+To add or request a sender name, go to **Settings > SMS Senders** in the KarFlows dashboard.
+
+---
+
+## Check SMS balance
+
+Retrieve the current SMS credit balance for your account before sending, or to monitor consumption.
+
+```http
+GET /api/sms/balance
+```
+
+```bash
+curl "{{baseUrl}}/api/sms/balance" \
+  -H "Authorization: Bearer kfsms_your_token"
+```
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "balance": 1240,
+    "unit": "credits"
+  }
+}
+```
+
+---
+
+## SMS logs
+
+Retrieve a paginated list of SMS messages sent through your account, including delivery status and segment counts.
+
+```http
+GET /api/sms/logs?limit=50
+```
+
+<ParamField query="limit" type="number" default="50">
+  Number of log entries to return per page. Maximum is 100.
+</ParamField>
+
+<ParamField query="page" type="number" default="1">
+  Page number for paginated results.
+</ParamField>
+
+```bash
+curl "{{baseUrl}}/api/sms/logs?limit=50" \
+  -H "Authorization: Bearer kfsms_your_token"
+```
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "reference": "sms_7f3a91bc",
+      "recipient": "255700000000",
+      "sender": "APPROVED",
+      "text": "Your booking is confirmed for Friday at 6pm.",
+      "segments": 1,
+      "status": "delivered",
+      "createdAt": "2026-05-07T10:22:00Z"
+    }
+  ],
+  "meta": {
+    "total": 312,
+    "page": 1,
+    "limit": 50
+  }
+}
+```

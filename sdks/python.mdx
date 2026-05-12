@@ -1,0 +1,155 @@
+---
+title: "Send Messages with the KarFlows Python SDK"
+description: "Integrate KarFlows into Python apps and scripts using the requests library. Send unified messages and OTP codes from Django, Flask, or any Python environment."
+---
+
+KarFlows integrates with Python through standard HTTP requests. The examples below use the popular `requests` library, which works in every Python environment — scripts, Django views, Flask routes, FastAPI endpoints, and automation pipelines.
+
+## Prerequisites
+
+<Steps>
+  <Step title="Install the requests library">
+    If you don't already have `requests` installed, add it to your project:
+
+    ```bash
+    pip install requests
+    ```
+
+    For projects using a `requirements.txt`, add:
+
+    ```bash
+    echo "requests>=2.31.0" >> requirements.txt
+    pip install -r requirements.txt
+    ```
+  </Step>
+  <Step title="Set your environment variables">
+    Export your credentials before running your script or application:
+
+    ```bash
+    export KARFLOWS_BASE_URL="https://your-karflows-domain.com"
+    export KARFLOWS_UNIFIED_TOKEN="your_unified_token_here"
+    ```
+
+    In Django or Flask, you can load these from a `.env` file using `python-dotenv`.
+  </Step>
+</Steps>
+
+## Send a unified message
+
+The unified message endpoint delivers your message across WhatsApp and SMS. Set `deliveryMode` to `"fallback"` and KarFlows tries each channel in order, stopping at the first successful delivery.
+
+```python send_message.py
+import os
+import requests
+
+response = requests.post(
+    f"{os.getenv('KARFLOWS_BASE_URL', 'https://your-karflows-domain.com')}/api/omni/send",
+    headers={
+        "Authorization": f"Bearer {os.environ['KARFLOWS_UNIFIED_TOKEN']}",
+        "Content-Type": "application/json",
+    },
+    json={
+        "to": "+255700000000",
+        "text": "Your order has been received.",
+        "channels": ["whatsapp_qr", "sms"],
+        "deliveryMode": "fallback",
+        "whatsappFrom": "447405993704",
+        "sender": "APPROVED",
+    },
+    timeout=30,
+)
+
+print(response.json())
+```
+
+<Note>
+Always set a `timeout` on your requests. A value of `30` seconds is a reasonable default for message delivery calls. Without it, your process can hang indefinitely if the network is unreachable.
+</Note>
+
+## Handle the response
+
+Check the HTTP status code before parsing the response body to catch API errors early:
+
+```python handle_response.py
+import os
+import requests
+
+response = requests.post(
+    f"{os.getenv('KARFLOWS_BASE_URL', 'https://your-karflows-domain.com')}/api/omni/send",
+    headers={
+        "Authorization": f"Bearer {os.environ['KARFLOWS_UNIFIED_TOKEN']}",
+        "Content-Type": "application/json",
+    },
+    json={
+        "to": "+255700000000",
+        "text": "Your order has been received.",
+        "channels": ["whatsapp_qr", "sms"],
+        "deliveryMode": "fallback",
+        "whatsappFrom": "447405993704",
+        "sender": "APPROVED",
+    },
+    timeout=30,
+)
+
+response.raise_for_status()  # raises HTTPError for 4xx/5xx responses
+data = response.json()
+print(f"Success: {data.get('success')}, Reference: {data.get('data', {}).get('reference')}")
+```
+
+## OTP flow
+
+Send a one-time PIN to your user's phone and verify the code they submit back to you.
+
+### Send an OTP
+
+```python otp_send.py
+import os
+import requests
+
+def send_otp(to: str) -> dict:
+    base_url = os.getenv("KARFLOWS_BASE_URL", "https://your-karflows-domain.com")
+    response = requests.post(
+        f"{base_url}/api/omni/otp/send",
+        headers={
+            "Authorization": f"Bearer {os.environ['KARFLOWS_UNIFIED_TOKEN']}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "to": to,
+            "channels": ["whatsapp_qr", "sms"],
+        },
+        timeout=30,
+    )
+    response.raise_for_status()
+    return response.json()
+```
+
+The response includes a `pinId`. Store it in your session, cache, or database — you need it to verify the user's code.
+
+### Verify an OTP
+
+```python otp_verify.py
+import os
+import requests
+
+def verify_otp(pin_id: str, pin: str) -> dict:
+    base_url = os.getenv("KARFLOWS_BASE_URL", "https://your-karflows-domain.com")
+    response = requests.post(
+        f"{base_url}/api/omni/otp/verify",
+        headers={
+            "Authorization": f"Bearer {os.environ['KARFLOWS_UNIFIED_TOKEN']}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "pinId": pin_id,
+            "pin": pin,
+        },
+        timeout=30,
+    )
+    response.raise_for_status()
+    return response.json()
+```
+
+<Tip>
+In Django, store the `pinId` in the user's session (`request.session["otp_pin_id"] = result["pinId"]`) after sending, then retrieve it during the verify step. This avoids passing the ID through hidden form fields.
+</Tip>

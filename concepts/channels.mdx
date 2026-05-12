@@ -1,0 +1,76 @@
+---
+title: 'Messaging Channels Available in KarFlows'
+description: 'Learn how KarFlows delivers messages across WhatsApp QR, Meta WhatsApp, and SMS — and how to control delivery mode and sender selection.'
+---
+
+KarFlows routes outbound messages through three distinct channels, each suited to different connectivity setups and compliance requirements. When you make a request to the API, you specify which channels to use and whether KarFlows should stop at the first success or send across all of them simultaneously.
+
+## Supported channel IDs
+
+Pass one or more of the following channel identifiers in the `channels` array of your API request:
+
+| Channel ID | Description |
+| --- | --- |
+| `whatsapp_qr` | Sends from a WhatsApp account connected by scanning a QR code on a physical device |
+| `whatsapp_meta` | Sends through the Meta WhatsApp Cloud API using your connected WhatsApp Business Account |
+| `sms` | Sends a standard text message through the KarFlows SMS Gateway |
+
+## Delivery modes
+
+### Fallback mode
+
+In `fallback` mode, KarFlows tries each channel in the order you specify and stops as soon as one succeeds. If the first channel fails, it moves to the next, and so on. You are only charged for the channel that successfully delivers the message.
+
+<CodeGroup>
+```json Request
+{
+  "channels": ["whatsapp_qr", "whatsapp_meta", "sms"],
+  "deliveryMode": "fallback"
+}
+```
+</CodeGroup>
+
+<Tip>
+Use `fallback` mode for order alerts, booking confirmations, and OTP delivery. It keeps costs predictable by avoiding duplicate charges when WhatsApp is available.
+</Tip>
+
+### All mode
+
+In `all` mode, KarFlows sends to every channel you specify, regardless of whether earlier channels succeed. Each channel that successfully delivers the message may incur a separate charge.
+
+<CodeGroup>
+```json Request
+{
+  "channels": ["whatsapp_qr", "sms"],
+  "deliveryMode": "all"
+}
+```
+</CodeGroup>
+
+<Warning>
+Only use `all` mode when delivery across multiple channels is intentional — for example, when a customer has explicitly requested both WhatsApp and SMS copies of a message. Each successful delivery is billed independently.
+</Warning>
+
+## WhatsApp QR sender selection
+
+If your account has more than one QR-connected device, KarFlows needs to know which device to send from. Pass the `whatsappFrom` field with the phone number of the device you want to use.
+
+<CodeGroup>
+```json Request
+{
+  "channels": ["whatsapp_qr"],
+  "deliveryMode": "fallback",
+  "whatsappFrom": "447405993704"
+}
+```
+</CodeGroup>
+
+KarFlows validates that the sender number you provide belongs to your account before dispatching the message. If the number does not match, the request is rejected.
+
+<Note>
+If you only have one QR device connected, you can omit `whatsappFrom` and KarFlows will use it automatically.
+</Note>
+
+## Meta WhatsApp sender selection
+
+Meta sending uses the WhatsApp Business Account you have connected to KarFlows. If your use case requires a pre-approved message template — for example, transactional notifications outside of the 24-hour customer service window — include the template data as specified in your KarFlows Meta API configuration.

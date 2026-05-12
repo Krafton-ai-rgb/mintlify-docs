@@ -1,0 +1,160 @@
+---
+title: "Send Messages with the KarFlows Node.js SDK"
+description: "Integrate KarFlows into Node.js and TypeScript projects using the Fetch API. Send unified messages, SMS, and OTP codes in a few lines of code."
+---
+
+KarFlows works with any Node.js HTTP client — no proprietary SDK required. The examples below use the built-in `fetch` API available in Node.js 18 and later. If you're on an older version, drop in `node-fetch` or `axios` and the request structure stays identical.
+
+## Prerequisites
+
+<Steps>
+  <Step title="Set your environment variables">
+    Store your credentials as environment variables so they're never committed to source control.
+
+    ```bash
+    export KARFLOWS_BASE_URL="https://your-karflows-domain.com"
+    export KARFLOWS_UNIFIED_TOKEN="your_unified_token_here"
+    ```
+  </Step>
+  <Step title="Verify Node.js version">
+    Run `node --version` and confirm you're on Node.js 18 or later to use the built-in `fetch` API. For older versions, install `node-fetch`:
+
+    ```bash
+    npm install node-fetch
+    ```
+  </Step>
+</Steps>
+
+## Send a unified message
+
+The unified message endpoint sends across multiple channels (WhatsApp and SMS) with automatic fallback — if delivery on the first channel fails, KarFlows retries on the next.
+
+```javascript send-message.js
+const baseUrl = process.env.KARFLOWS_BASE_URL || "https://your-karflows-domain.com";
+
+const response = await fetch(`${baseUrl}/api/omni/send`, {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.KARFLOWS_UNIFIED_TOKEN}`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    to: "+255700000000",
+    text: "Your order has been received.",
+    channels: ["whatsapp_qr", "sms"],
+    deliveryMode: "fallback",
+    whatsappFrom: "447405993704",
+    sender: "APPROVED",
+  }),
+});
+
+const data = await response.json();
+console.log(data);
+```
+
+<Note>
+Set `deliveryMode` to `"fallback"` to try channels in order, or `"all"` to send to all channels simultaneously.
+</Note>
+
+### TypeScript usage
+
+The same code works in TypeScript. Add a response type to get editor autocompletion:
+
+```typescript send-message.ts
+interface KarFlowsResponse {
+  success: boolean;
+  message: string;
+  data: {
+    reference: string;
+    deliveryMode: string;
+    winningChannel: string;
+    attempts: Array<{ channel: string; status: string }>;
+  };
+}
+
+const baseUrl = process.env.KARFLOWS_BASE_URL ?? "https://your-karflows-domain.com";
+
+const response = await fetch(`${baseUrl}/api/omni/send`, {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.KARFLOWS_UNIFIED_TOKEN}`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    to: "+255700000000",
+    text: "Your order has been received.",
+    channels: ["whatsapp_qr", "sms"],
+    deliveryMode: "fallback",
+    whatsappFrom: "447405993704",
+    sender: "APPROVED",
+  }),
+});
+
+const data = await response.json() as KarFlowsResponse;
+console.log(data);
+```
+
+## OTP flow
+
+Use the OTP endpoints to send a one-time PIN to a user's phone and then verify the code they enter.
+
+### Send an OTP
+
+```javascript otp-send.js
+async function sendOtp(to) {
+  const baseUrl = process.env.KARFLOWS_BASE_URL || "https://your-karflows-domain.com";
+
+  const res = await fetch(`${baseUrl}/api/omni/otp/send`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.KARFLOWS_UNIFIED_TOKEN}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ to, channels: ["whatsapp_qr", "sms"] }),
+  });
+
+  return res.json();
+}
+```
+
+The response includes a `pinId` — store this value in your session or database. You'll need it to verify the code your user submits.
+
+### Verify an OTP
+
+```javascript otp-verify.js
+async function verifyOtp(pinId, pin) {
+  const baseUrl = process.env.KARFLOWS_BASE_URL || "https://your-karflows-domain.com";
+
+  const res = await fetch(`${baseUrl}/api/omni/otp/verify`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.KARFLOWS_UNIFIED_TOKEN}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ pinId, pin }),
+  });
+
+  return res.json();
+}
+```
+
+### Complete OTP example
+
+```javascript otp-flow.js
+// 1. Send the OTP when the user requests verification
+const sendResult = await sendOtp("+255700000000");
+const pinId = sendResult.pinId;
+
+// 2. Later, verify the code the user enters
+const verifyResult = await verifyOtp(pinId, "123456");
+
+if (verifyResult.success) {
+  console.log("User verified successfully.");
+} else {
+  console.log("Invalid or expired OTP:", verifyResult.message);
+}
+```
+
+<Tip>
+Wrap your KarFlows calls in a reusable module so you can mock them easily during testing. Export `sendOtp` and `verifyOtp` as named functions rather than calling them inline.
+</Tip>

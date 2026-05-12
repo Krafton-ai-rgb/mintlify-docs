@@ -1,0 +1,193 @@
+---
+title: "Send Messages with the KarFlows C# SDK"
+description: "Integrate KarFlows into .NET apps using HttpClient. Send unified messages and OTP codes from ASP.NET Core APIs, Azure Functions, and .NET console apps."
+---
+
+KarFlows works with .NET's built-in `HttpClient` and `System.Text.Json` — no additional packages required. The examples below target .NET 6 and later using top-level statements and the `await` keyword. They work equally well inside ASP.NET Core controllers, minimal API handlers, Azure Functions, and console applications.
+
+## Prerequisites
+
+<Steps>
+  <Step title="Set your environment variables">
+    Store your credentials as environment variables. On Windows use `setx`, on Linux/macOS use `export`:
+
+    ```bash
+    export KARFLOWS_BASE_URL="https://your-karflows-domain.com"
+    export KARFLOWS_UNIFIED_TOKEN="your_unified_token_here"
+    ```
+
+    In ASP.NET Core, you can also store these in `appsettings.json` (non-sensitive values) or in the Secret Manager for local development (`dotnet user-secrets`).
+  </Step>
+  <Step title="Register HttpClient (ASP.NET Core)">
+    In ASP.NET Core applications, register `HttpClient` through dependency injection rather than creating it manually. Add this to `Program.cs`:
+
+    ```csharp Program.cs
+    builder.Services.AddHttpClient("karflows", client =>
+    {
+        client.BaseAddress = new Uri(builder.Configuration["KarFlows:BaseUrl"]
+            ?? "https://your-karflows-domain.com");
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer",
+                builder.Configuration["KarFlows:UnifiedToken"]);
+    });
+    ```
+  </Step>
+</Steps>
+
+## Send a unified message
+
+The example below uses `HttpClient` with `System.Text.Json` to post a unified message across WhatsApp and SMS.
+
+```csharp send-message.cs
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+var baseUrl = Environment.GetEnvironmentVariable("KARFLOWS_BASE_URL")
+    ?? "https://your-karflows-domain.com";
+var token = Environment.GetEnvironmentVariable("KARFLOWS_UNIFIED_TOKEN");
+
+using var client = new HttpClient();
+client.DefaultRequestHeaders.Authorization =
+    new AuthenticationHeaderValue("Bearer", token);
+
+var payload = new
+{
+    to           = "+255700000000",
+    text         = "Your booking is confirmed.",
+    channels     = new[] { "whatsapp_qr", "sms" },
+    deliveryMode = "fallback",
+    whatsappFrom = "447405993704",
+    sender       = "APPROVED",
+};
+
+var response = await client.PostAsync(
+    $"{baseUrl}/api/omni/send",
+    new StringContent(
+        JsonSerializer.Serialize(payload),
+        Encoding.UTF8,
+        "application/json"
+    )
+);
+
+var body = await response.Content.ReadAsStringAsync();
+Console.WriteLine(body);
+```
+
+<Note>
+Avoid creating a new `HttpClient` instance per request in long-lived applications — this exhausts socket connections. In ASP.NET Core, inject `IHttpClientFactory` and call `CreateClient("karflows")` instead.
+</Note>
+
+## Use a typed request model
+
+Define a record or class to get type safety and consistent serialization across your codebase:
+
+```csharp MessageRequest.cs
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+public record MessageRequest(
+    [property: JsonPropertyName("to")]           string To,
+    [property: JsonPropertyName("text")]         string Text,
+    [property: JsonPropertyName("channels")]     string[] Channels,
+    [property: JsonPropertyName("deliveryMode")] string DeliveryMode,
+    [property: JsonPropertyName("whatsappFrom")] string WhatsappFrom,
+    [property: JsonPropertyName("sender")]       string Sender
+);
+
+// Usage
+var payload = new MessageRequest(
+    To:           "+255700000000",
+    Text:         "Your order has been received.",
+    Channels:     new[] { "whatsapp_qr", "sms" },
+    DeliveryMode: "fallback",
+    WhatsappFrom: "447405993704",
+    Sender:       "APPROVED"
+);
+
+var json = JsonSerializer.Serialize(payload);
+```
+
+## OTP flow
+
+Send a one-time PIN to a user's phone and verify the code they submit.
+
+### Send an OTP
+
+```csharp otp-send.cs
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+var baseUrl = Environment.GetEnvironmentVariable("KARFLOWS_BASE_URL")
+    ?? "https://your-karflows-domain.com";
+var token = Environment.GetEnvironmentVariable("KARFLOWS_UNIFIED_TOKEN");
+
+using var client = new HttpClient();
+client.DefaultRequestHeaders.Authorization =
+    new AuthenticationHeaderValue("Bearer", token);
+
+var payload = new
+{
+    to       = "+255700000000",
+    channels = new[] { "whatsapp_qr", "sms" },
+};
+
+var response = await client.PostAsync(
+    $"{baseUrl}/api/omni/otp/send",
+    new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+);
+
+var result = await response.Content.ReadAsStringAsync();
+using var doc = JsonDocument.Parse(result);
+var pinId = doc.RootElement.GetProperty("pinId").GetString();
+
+Console.WriteLine($"Pin ID: {pinId}");
+// Store pinId in session or cache for the verify step
+```
+
+### Verify an OTP
+
+```csharp otp-verify.cs
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+var baseUrl = Environment.GetEnvironmentVariable("KARFLOWS_BASE_URL")
+    ?? "https://your-karflows-domain.com";
+var token = Environment.GetEnvironmentVariable("KARFLOWS_UNIFIED_TOKEN");
+
+// Retrieve pinId from session/cache and user-submitted pin from the form
+string pinId = "kfot_...";
+string userPin = "123456";
+
+using var client = new HttpClient();
+client.DefaultRequestHeaders.Authorization =
+    new AuthenticationHeaderValue("Bearer", token);
+
+var payload = new { pinId, pin = userPin };
+
+var response = await client.PostAsync(
+    $"{baseUrl}/api/omni/otp/verify",
+    new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+);
+
+var result = await response.Content.ReadAsStringAsync();
+using var doc = JsonDocument.Parse(result);
+var success = doc.RootElement.GetProperty("success").GetBoolean();
+
+if (success)
+{
+    Console.WriteLine("User verified successfully.");
+}
+else
+{
+    Console.WriteLine("Invalid or expired OTP.");
+}
+```
+
+<Tip>
+In ASP.NET Core, wrap your KarFlows HTTP calls in a scoped service class and inject it into your controllers. This makes it straightforward to swap in a mock implementation during unit tests using `IHttpClientFactory`.
+</Tip>

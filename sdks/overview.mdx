@@ -1,0 +1,54 @@
+---
+title: "KarFlows SDK Overview: Choose Your Language"
+description: "Explore every KarFlows SDK and HTTP option. Pick the right integration path for your stack — Node.js, Python, PHP, Go, C#, or plain cURL."
+---
+
+KarFlows provides integration examples for every major server-side language so you can start sending messages in minutes regardless of your stack. Each SDK guide walks you through authentication, sending unified messages across channels, triggering OTP flows, and handling responses — using the same underlying REST API under the hood.
+
+<CardGroup cols={2}>
+  <Card title="Node.js" icon="node-js" href="/sdks/node">
+    Use the Fetch API or any HTTP client to integrate KarFlows into Node.js apps, serverless functions, and TypeScript projects.
+  </Card>
+  <Card title="Python" icon="python" href="/sdks/python">
+    Send messages and trigger OTP flows from Python scripts, Django apps, Flask APIs, or automation pipelines.
+  </Card>
+  <Card title="PHP" icon="php" href="/sdks/php">
+    Integrate with plain PHP cURL or the Laravel HTTP client. Ideal for WordPress plugins, WHMCS modules, and Laravel applications.
+  </Card>
+  <Card title="Go" icon="golang" href="/sdks/go">
+    Make typed, high-performance HTTP requests to KarFlows from Go services and microservices built for scale.
+  </Card>
+  <Card title="C# / .NET" icon="microsoft" href="/sdks/csharp">
+    Use `HttpClient` to send messages from ASP.NET Core APIs, Azure Functions, and other .NET applications.
+  </Card>
+  <Card title="cURL" icon="terminal" href="/sdks/curl">
+    Test any endpoint directly from your terminal, cPanel SSH session, or shell script without writing application code.
+  </Card>
+</CardGroup>
+
+## How to choose
+
+| Language | Best for |
+| --- | --- |
+| **Node.js** | SaaS products, ecommerce backends, serverless functions, TypeScript projects |
+| **Python** | Automation scripts, internal tooling, AI workflows, data pipelines |
+| **PHP** | WordPress plugins, Laravel applications, WHMCS billing modules, CodeIgniter apps |
+| **Go** | High-throughput microservices, backend systems that need low latency |
+| **C#** | ASP.NET Core APIs, Azure Functions, enterprise .NET applications |
+| **cURL** | Quick testing, shell scripts, cPanel SSH, debugging requests |
+
+<Note>
+All examples authenticate with a Bearer token passed in the `Authorization` header. Store your token in an environment variable — never hardcode it in source files.
+</Note>
+
+## Prerequisites
+
+Before using any SDK guide, make sure you have:
+
+- A KarFlows account with at least one active channel configured
+- An API token from your KarFlows dashboard (`KARFLOWS_UNIFIED_TOKEN` for omni/OTP endpoints, `KARFLOWS_SMS_TOKEN` for SMS-only endpoints)
+- Your KarFlows base URL (e.g. `https://your-karflows-domain.com`)
+
+<Tip>
+Set `KARFLOWS_BASE_URL`, `KARFLOWS_UNIFIED_TOKEN`, and `KARFLOWS_SMS_TOKEN` as environment variables once and reuse them across every example in these guides.
+</Tip>

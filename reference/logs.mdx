@@ -1,0 +1,58 @@
+---
+title: "Querying KarFlows Message and Delivery Logs"
+description: "Access SMS, OTP, and Unified message logs through the KarFlows dashboard or API to inspect delivery attempts, channel fallbacks, and verification history."
+---
+
+KarFlows records a log entry for every send attempt, delivery outcome, and OTP verification event. Use logs to diagnose delivery failures, audit message volume, and trace the channel path a Unified message took when fallback was enabled. Logs are available both from the **KarFlows dashboard** and directly through API endpoints.
+
+## SMS logs
+
+Retrieve a paginated list of SMS send attempts for your account:
+
+```http
+GET /api/sms/logs?limit=50
+```
+
+Each SMS log entry records the recipient, sender name, message content, delivery status, and the timestamp of the attempt. Use these logs to identify messages that failed due to an invalid recipient number, an unapproved sender, or insufficient balance.
+
+## OTP logs
+
+Retrieve a paginated list of OTP send and verification events:
+
+```http
+GET /api/sms/otp/logs?limit=50
+```
+
+OTP logs include the send status, verification outcome, number of verification attempts, and whether the code expired before the user submitted it. Use these logs to investigate reports from users who did not receive a code or whose verification failed unexpectedly.
+
+## Unified messaging logs
+
+Retrieve a paginated list of Unified API message attempts, including all channel routing details:
+
+```http
+GET /api/omni/logs?limit=50
+```
+
+Unified logs record every channel that was attempted for each message. This is especially important when fallback routing is enabled — the log shows whether WhatsApp QR was tried first, whether Meta WhatsApp was attempted next, and whether the message ultimately succeeded via SMS. Use these entries to understand exactly what happened for any given `reference` ID.
+
+<Note>
+When a Unified message uses fallback, the final successful channel may differ from the first channel you requested. Always check the `winningChannel` field in the log entry to confirm how the message was delivered.
+</Note>
+
+## Filtering and pagination
+
+All log endpoints accept a `limit` query parameter to control the number of results returned per page. To retrieve a specific page of results or filter by date range, check the endpoint documentation for the available query parameters for each product.
+
+<Tip>
+Start with `limit=50` during development. In production, use the smallest limit that meets your reporting needs to keep response times low.
+</Tip>
+
+## Using the dashboard
+
+Log entries are also visible in the KarFlows customer dashboard under each product section:
+
+- **SMS > Logs** for SMS send history.
+- **OTP > Logs** for OTP send and verification events.
+- **Unified API > Logs** for Unified message routing details.
+
+The dashboard view lets you filter by date, status, and recipient without writing any code. Use it for one-off investigations and support queries.

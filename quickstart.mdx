@@ -1,0 +1,84 @@
+---
+title: "Send your first message with KarFlows"
+description: "Walk through getting an API token and making your first Unified Messaging API call to deliver a message across WhatsApp and SMS channels."
+---
+
+The Unified Messaging API is the fastest way to start sending messages with KarFlows. A single request can attempt delivery across WhatsApp QR, Meta WhatsApp, and SMS in sequence — stopping at the first success or sending to all channels, depending on your `deliveryMode`. This guide gets you from zero to a delivered message in a few minutes.
+
+<Steps>
+  <Step title="Get your API token">
+    Open your KarFlows dashboard and navigate to **Unified API**.
+
+    If the Unified Messaging API is locked on your account, ask an account administrator to enable it for your plan. Once it is active, generate a new token or copy an existing one.
+
+    Your Unified Messaging token starts with the prefix `kfmsg_`.
+
+    <Note>
+      Keep your token on your server. Never include it in frontend JavaScript, mobile app code, or public repositories.
+    </Note>
+  </Step>
+
+  <Step title="Send a message">
+    Make a POST request to `/api/omni/send` with your token, the recipient's phone number, and the channels you want to try:
+
+    <CodeGroup>
+      ```bash curl
+      curl -X POST "{{baseUrl}}/api/omni/send" \
+        -H "Authorization: Bearer kfmsg_your_token" \
+        -H "Content-Type: application/json" \
+        -d '{
+          "to": "+255700000000",
+          "text": "Hello from KarFlows",
+          "channels": ["whatsapp_qr", "whatsapp_meta", "sms"],
+          "deliveryMode": "fallback",
+          "whatsappFrom": "447405993704",
+          "sender": "APPROVED"
+        }'
+      ```
+    </CodeGroup>
+
+    | Field | Description |
+    | --- | --- |
+    | `to` | Recipient phone number in E.164 format |
+    | `text` | Message content |
+    | `channels` | Ordered list of channels to attempt |
+    | `deliveryMode` | `fallback` or `all` — see below |
+    | `whatsappFrom` | Sender number for WhatsApp channels |
+    | `sender` | Approved sender name or ID for SMS |
+  </Step>
+
+  <Step title="Read the response">
+    A successful request returns the reference ID, the winning channel, and a record of every attempt:
+
+    ```json
+    {
+      "success": true,
+      "message": "Message sent",
+      "data": {
+        "reference": "kf_...",
+        "deliveryMode": "fallback",
+        "winningChannel": "whatsapp_qr",
+        "attempts": [
+          {
+            "channel": "whatsapp_qr",
+            "status": "sent"
+          }
+        ]
+      }
+    }
+    ```
+
+    Store the `reference` value if you need to correlate this send with a delivery receipt from a webhook later.
+  </Step>
+</Steps>
+
+## Delivery modes
+
+The `deliveryMode` field controls how KarFlows works through your channel list:
+
+| Mode | Behavior |
+| --- | --- |
+| `fallback` | Tries each channel in order and stops after the first success |
+| `all` | Sends to every channel in the list regardless of earlier results |
+
+Use `fallback` to minimise cost — KarFlows stops as soon as the message is delivered. Use `all` when the message is critical and the recipient must receive it on every available channel.

@@ -1,0 +1,96 @@
+{
+  "projectType": "saas",
+  "projectName": "KarFlows",
+  "projectDescription": "KarFlows is a multi-channel messaging platform that lets applications send SMS, OTP, and WhatsApp messages through a single API with intelligent fallback routing.",
+  "theme": "luma",
+  "primaryColor": "#868686",
+  "lightColor": "#191919",
+  "darkColor": "#eaeaea",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/channels",
+              "concepts/sender-names",
+              "concepts/flows",
+              "concepts/unified-routing"
+            ]
+          },
+          {
+            "group": "Messaging APIs",
+            "pages": [
+              "apis/unified",
+              "apis/sms",
+              "apis/otp",
+              "apis/whatsapp-qr",
+              "apis/meta-whatsapp",
+              "apis/recipes"
+            ]
+          },
+          {
+            "group": "SDKs",
+            "pages": [
+              "sdks/overview",
+              "sdks/node",
+              "sdks/python",
+              "sdks/php",
+              "sdks/go",
+              "sdks/csharp",
+              "sdks/curl"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/webhooks",
+              "reference/error-codes",
+              "reference/rate-limits",
+              "reference/security",
+              "reference/logs",
+              "reference/status-model",
+              "reference/versioning",
+              "changelog"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Unified Messaging API with WhatsApp-first delivery and SMS fallback",
+    "OTP generation, delivery, and verification across multiple channels",
+    "WhatsApp QR device messaging",
+    "Meta WhatsApp Cloud API integration",
+    "Direct SMS REST API with sender name management",
+    "Webhook events for delivery receipts and OTP status",
+    "Delivery mode control: fallback or broadcast to all channels",
+    "Per-product bearer token authentication",
+    "Message logs and audit trails"
+  ],
+  "publicApiSurface": [
+    "POST /api/omni/send — Unified multi-channel message send",
+    "POST /api/omni/otp/send — Send OTP via unified routing",
+    "POST /api/omni/otp/verify — Verify OTP pin",
+    "GET /api/omni/logs — Unified messaging logs",
+    "POST /api/sms/send — Direct SMS send",
+    "GET /api/sms/balance — SMS account balance",
+    "GET /api/sms/logs — SMS message logs",
+    "POST /api/otp/send — Standalone OTP send",
+    "POST /api/otp/verify — Standalone OTP verify",
+    "POST /api/whatsapp-qr/send — WhatsApp QR device send",
+    "POST /api/meta-whatsapp/send — Meta WhatsApp Cloud API send",
+    "Webhooks: message.sent, message.failed, message.routed, sms.sent, sms.failed, otp.sent, otp.verified, otp.failed, otp.expired"
+  ]
+}

@@ -1,0 +1,89 @@
+---
+title: "KarFlows Message Status Lifecycle and Values"
+description: "Understand every status value KarFlows assigns to messages, OTP sessions, sender names, and SMS top-ups so you can build accurate state machines in your app."
+---
+
+KarFlows assigns a status to every message, OTP session, sender name application, and SMS top-up. Reading these statuses correctly lets you build accurate UI states, trigger the right follow-up actions, and avoid treating a temporary state as a terminal one. Each status group is independent — a message status of `failed` is unrelated to a sender name status of `pending`.
+
+## Message statuses
+
+These statuses apply to individual SMS messages and to each channel attempt within a Unified message.
+
+| Status | Meaning |
+| --- | --- |
+| `pending` | The request was created but delivery has not completed |
+| `sent` | The channel accepted the message for delivery |
+| `delivered` | A delivery report confirmed the message reached the recipient |
+| `failed` | The channel failed or rejected the request |
+| `skipped` | This channel was not attempted (typically because an earlier channel succeeded) |
+
+<Note>
+`sent` means the channel accepted the message, not that it reached the recipient's device. `delivered` is only set when the downstream carrier or platform returns a delivery confirmation. Not all channels support delivery receipts.
+</Note>
+
+### Message status flow
+
+A message typically moves through states in this order:
+
+```text
+pending → sent → delivered
+         ↓
+       failed
+```
+
+For Unified messages with fallback enabled, a `failed` attempt on one channel triggers a new `pending` attempt on the next channel. The overall message status reflects the final outcome across all attempts.
+
+## OTP statuses
+
+These statuses apply to the OTP session created when you call the OTP send endpoint.
+
+| Status | Meaning |
+| --- | --- |
+| `sent` | The OTP was created and dispatched to the recipient |
+| `verified` | The recipient entered the correct code |
+| `incorrect` | The recipient entered the wrong code (session may still be active) |
+| `expired` | The code expired before verification was completed |
+| `attempts_exceeded` | Too many incorrect verification attempts were made |
+| `failed` | The OTP send itself failed before a code could be delivered |
+
+<Warning>
+Only `verified` indicates a successful phone verification. Do not treat `sent` as confirmation that the user owns the phone number.
+</Warning>
+
+### OTP status flow
+
+```text
+          → verified
+sent → incorrect (repeatable until limit)
+          → attempts_exceeded
+          → expired
+failed (terminal, no verification possible)
+```
+
+## Sender name statuses
+
+These statuses apply to sender ID (alphanumeric sender name) applications submitted through KarFlows.
+
+| Status | Meaning |
+| --- | --- |
+| `pending` | The customer submitted an application and it is awaiting admin review |
+| `submitted_to_gateway` | An admin submitted the application to the mobile network for approval |
+| `approved` | The sender name is approved and can be used to send SMS |
+| `rejected` | The application was rejected — the customer must update or replace it |
+
+<Info>
+Only sender names with `approved` status can be used in SMS send requests. Using a `pending` or `rejected` sender name returns a `Sender name is not approved` error.
+</Info>
+
+## SMS top-up statuses
+
+These statuses apply to SMS credit purchase checkouts.
+
+| Status | Meaning |
+| --- | --- |
+| `pending` | The checkout was started but payment has not been confirmed |
+| `paid` | Payment was confirmed and credits were added to the account balance |
+| `failed` | The payment attempt failed |
+| `cancelled` | The checkout was abandoned or cancelled before payment |
+
+Only `paid` top-ups result in credits being added to your account. A `pending` top-up does not reserve or add any balance — it simply means the payment flow is in progress.

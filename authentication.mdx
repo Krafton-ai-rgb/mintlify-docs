@@ -1,0 +1,77 @@
+---
+title: "Authenticate your KarFlows API requests"
+description: "KarFlows uses product-specific bearer tokens to authenticate requests. Learn which token prefix to use and how disabled tokens are handled."
+---
+
+Every KarFlows API request must include a bearer token in the `Authorization` header. Tokens are scoped to individual products, so the token you use for the SMS API will not work with the OTP API or Unified Messaging API. You get your tokens from the KarFlows dashboard under the relevant product section.
+
+## Authorization header
+
+Pass your token as a bearer credential on every request:
+
+```http
+Authorization: Bearer YOUR_API_TOKEN
+```
+
+A full request with the header looks like this:
+
+```bash
+curl -X POST "{{baseUrl}}/api/omni/send" \
+  -H "Authorization: Bearer kfmsg_your_token" \
+  -H "Content-Type: application/json" \
+  -d '{ ... }'
+```
+
+## Token prefixes
+
+Each KarFlows product issues tokens with a distinct prefix so you can immediately identify which product a token belongs to:
+
+| Token prefix | Product |
+| --- | --- |
+| `kfsms_` | SMS REST API |
+| `kfotp_` | OTP API |
+| `kfmsg_` | Unified Messaging API |
+| JWT (no prefix) | WhatsApp QR REST API |
+
+Use the token that matches the API you are calling. Sending a `kfsms_` token to the OTP API endpoint will result in an authentication error.
+
+## Keep tokens on your server
+
+API tokens give full access to the product they belong to. Never include them in:
+
+- Frontend JavaScript or browser code
+- Mobile app bundles
+- Public source code repositories
+- Client-side configuration files
+
+Make all KarFlows API calls from your backend, where tokens stay out of reach of your users.
+
+## Disabled tokens
+
+An administrator can disable a product or let a plan expire at any time. When that happens, KarFlows immediately rejects requests that use an affected token and returns a clear error:
+
+```json
+{
+  "success": false,
+  "message": "SMS API is disabled by the account administrator"
+}
+```
+
+```json
+{
+  "success": false,
+  "message": "Plan has expired"
+}
+```
+
+<Warning>
+  If your integration suddenly starts receiving these errors, contact your KarFlows account administrator. Token disablement and plan changes are managed in the KarFlows dashboard, not through the API.
+</Warning>
+
+## Passing tokens in requests
+
+The `Authorization: Bearer` header is the correct way to authenticate all new integrations. Some older KarFlows endpoints also accept the token through the `token`, `apiKey`, or `api_key` query parameters or body fields, but you should not rely on these in new code.
+
+<Tip>
+  If you are testing with a tool like Postman or Insomnia, set the auth type to **Bearer Token** and paste your token value directly — the tool will format the header for you.
+</Tip>

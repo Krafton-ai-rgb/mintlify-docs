@@ -1,0 +1,166 @@
+---
+title: "Receiving KarFlows Delivery Events via Webhooks"
+description: "Configure webhook endpoints to receive real-time delivery receipts, OTP status updates, and fallback routing events from the KarFlows Unified API."
+---
+
+Webhooks let your application react to events that happen after KarFlows accepts a request. Instead of polling the API, your server receives a POST request the moment a message is delivered, an OTP is verified, or a fallback channel is used. Configure endpoints from **Unified API > Webhooks** in the KarFlows customer dashboard — the list is paginated at 20 rows per page so large accounts stay easy to manage.
+
+## When to use webhooks
+
+Use webhooks when your system needs to know what happened after KarFlows accepted a request:
+
+- A Unified message was sent, failed, or routed through a fallback channel.
+- An OTP was sent, verified, expired, or failed.
+- A message fell back to SMS after WhatsApp QR or Meta WhatsApp failed.
+
+## Supported events
+
+| Event | Meaning |
+| --- | --- |
+| `message.sent` | A Unified message was accepted by at least one channel |
+| `message.failed` | All selected delivery channels failed |
+| `message.routed` | KarFlows finished route evaluation and logged all attempts |
+| `sms.sent` | SMS was the successful delivery channel |
+| `sms.failed` | SMS was attempted and failed |
+| `otp.sent` | Unified OTP was delivered by at least one selected channel |
+| `otp.verified` | The customer entered the correct OTP code |
+| `otp.failed` | OTP delivery or verification failed |
+| `otp.expired` | OTP verification failed because the code expired |
+
+## Webhook payload
+
+KarFlows sends a JSON body structured like this for every event:
+
+```json
+{
+  "id": "kfwh_1778175301000_k9x2abp1",
+  "event": "message.sent",
+  "createdAt": "2026-05-07T12:00:00.000Z",
+  "data": {
+    "reference": "omni_1778175300000_a1b2c3",
+    "to": "255700000000",
+    "messageType": "text",
+    "status": "sent",
+    "winningChannel": "whatsapp_qr",
+    "deliveryMode": "fallback",
+    "requestedChannels": ["whatsapp_qr", "whatsapp_meta", "sms"],
+    "attempts": [
+      { "channel": "whatsapp_qr", "success": true, "messageId": "3EB0..." }
+    ]
+  }
+}
+```
+
+Store `id` or your own `data.reference` and discard duplicates — KarFlows may redeliver events in rare cases.
+
+## Request headers
+
+Every webhook request your endpoint receives includes these headers:
+
+| Header | Description |
+| --- | --- |
+| `User-Agent` | `KarFlows-Webhooks/1.0` |
+| `X-KarFlows-Event` | Event name, for example `message.sent` |
+| `X-KarFlows-Delivery` | Unique delivery ID for this attempt |
+| `X-KarFlows-Timestamp` | Unix timestamp in seconds |
+| `X-KarFlows-Signature` | HMAC SHA-256 signature for verification |
+
+## Signature verification
+
+When you create a webhook, KarFlows displays the signing secret **once**. Store it securely as an environment variable — you cannot retrieve it again.
+
+KarFlows signs the following string:
+
+```text
+timestamp.raw_json_body
+```
+
+The `X-KarFlows-Signature` header value is formatted as:
+
+```text
+sha256=<hex_digest>
+```
+
+Always verify the signature before processing any event. Use a timing-safe comparison to prevent timing attacks.
+
+### Node.js verification example
+
+```javascript
+import crypto from "crypto";
+import express from "express";
+
+const app = express();
+
+app.post(
+  "/karflows/webhook",
+  express.raw({ type: "application/json" }),
+  (req, res) => {
+    const secret = process.env.KARFLOWS_WEBHOOK_SECRET;
+    const timestamp = req.get("X-KarFlows-Timestamp");
+    const received = req.get("X-KarFlows-Signature") || "";
+    const body = req.body.toString("utf8");
+
+    const expected =
+      "sha256=" +
+      crypto
+        .createHmac("sha256", secret)
+        .update(`${timestamp}.${body}`)
+        .digest("hex");
+
+    const valid =
+      received.length === expected.length &&
+      crypto.timingSafeEqual(Buffer.from(received), Buffer.from(expected));
+
+    if (!valid) {
+      return res.status(401).send("invalid signature");
+    }
+
+    const event = JSON.parse(body);
+    console.log("KarFlows event", event.event, event.data);
+
+    return res.sendStatus(200);
+  }
+);
+```
+
+<Warning>
+Use `express.raw()` — not `express.json()` — so the body buffer is preserved exactly as KarFlows sent it. Parsing JSON before verifying the signature may alter whitespace and cause signature mismatches.
+</Warning>
+
+## Responding to webhooks
+
+Return any `2xx` status code to acknowledge that your endpoint received the event:
+
+```javascript
+return res.sendStatus(200);
+```
+
+If your endpoint returns a non-2xx status or times out, KarFlows marks the delivery as failed in the dashboard. You can inspect failed deliveries and resend them from **Unified API > Webhooks**.
+
+## Configuring endpoints in the dashboard
+
+<Steps>
+  <Step title="Open the Webhooks tab">
+    Navigate to **Unified API > Webhooks** in the KarFlows customer dashboard.
+  </Step>
+  <Step title="Add an endpoint">
+    Click **Add endpoint** and enter your publicly reachable URL and a display name.
+  </Step>
+  <Step title="Select events">
+    Choose the events you want this endpoint to receive. You can subscribe to individual events or all events.
+  </Step>
+  <Step title="Save the signing secret">
+    Copy the signing secret shown after saving. Store it as an environment variable — it is shown only once.
+  </Step>
+  <Step title="Send a test event">
+    Use the **Send test** button to verify that your endpoint responds with a `2xx` status.
+  </Step>
+</Steps>
+
+From the same tab you can enable or disable individual endpoints, rotate the signing secret, and delete endpoints you no longer need.
+
+## Local development
+
+<Warning>
+Webhook URLs must be publicly reachable. KarFlows blocks `localhost` and private network URLs. For local development, use a public tunnel such as [ngrok](https://ngrok.com), [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/), or a staging domain that forwards to your machine.
+</Warning>

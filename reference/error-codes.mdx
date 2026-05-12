@@ -1,0 +1,84 @@
+---
+title: "KarFlows API Error Codes and What They Mean"
+description: "Understand every KarFlows error response, why it occurs, and the exact steps to resolve authentication, SMS, OTP, and Unified messaging failures."
+---
+
+When a KarFlows API call cannot be completed, the response always includes `"success": false` alongside a human-readable `message` field. Use the message value to identify the root cause and apply the fix shown below. You do not need to parse HTTP status codes alone — every error body contains enough detail to act on.
+
+## Error response format
+
+Every error from the KarFlows API follows this JSON structure:
+
+```json
+{
+  "success": false,
+  "message": "Insufficient SMS balance"
+}
+```
+
+<Note>
+Some endpoints include additional fields such as `errors` (an array of field-level validation messages) or `code` (a machine-readable identifier). Check the response body fully before surfacing an error to your users.
+</Note>
+
+## Authentication errors
+
+These errors occur on any endpoint when the token is missing, malformed, or the associated account is not in good standing.
+
+| Message | Meaning | Fix |
+| --- | --- | --- |
+| `Invalid token` | The token does not exist or is malformed | Re-copy the token from the dashboard and update your environment variable |
+| `API is disabled` | An admin has disabled this product token | Ask your KarFlows admin to re-enable the token |
+| `Plan has expired` | The customer plan is expired or locked | Renew the plan or ask your admin to update the account status |
+
+<Warning>
+Never expose API tokens in client-side code or public repositories. If a token is compromised, rotate it immediately from the dashboard and update all systems that use it.
+</Warning>
+
+## SMS errors
+
+These errors are returned by the SMS send endpoint when the request cannot be fulfilled.
+
+| Message | Meaning | Fix |
+| --- | --- | --- |
+| `Sender name is not approved` | The sender ID you specified is pending, rejected, or not owned by your account | Switch to an approved sender name from your account |
+| `Insufficient SMS balance` | Your wallet has no SMS segments remaining | Purchase additional SMS credits or ask your admin to top up the balance |
+| `to is required` | The recipient field is missing from the request | Include the `to` field with a full phone number including country code |
+| `text is required` | The message body is missing from the request | Include the `text` field with the message content |
+
+## OTP errors
+
+These errors are returned by the OTP send and verify endpoints.
+
+| Message | Meaning | Fix |
+| --- | --- | --- |
+| `pinId is required` | The verify request is missing the OTP session ID | Store the `pinId` value returned from the send OTP response and pass it to the verify call |
+| `pin is required` | The verify request is missing the code entered by the user | Include the `pin`, `otp`, or `code` field with the value your user entered |
+| `OTP expired` | The code expired before the user submitted it | Send a new OTP and prompt the user to enter it promptly |
+| `Too many verification attempts` | The security attempt limit was reached for this session | Request a new OTP and ask the user to wait before trying again |
+
+## Unified messaging errors
+
+These errors are returned by the Unified API send endpoint when channel routing fails.
+
+| Message | Meaning | Fix |
+| --- | --- | --- |
+| `No delivery channel succeeded` | Every channel selected for this message failed | Review your channel configuration and check the message logs for per-channel attempt details |
+| `QR sender is not available` | The WhatsApp QR device is offline or not owned by your account | Reconnect the QR device in the dashboard or select a different sender |
+| `Meta account is not connected` | Meta WhatsApp was selected but the account is unavailable | Connect your Meta account under channel settings or remove Meta from the requested channels |
+
+## Common troubleshooting steps
+
+<AccordionGroup>
+  <Accordion title="My token is correct but I keep getting 'Invalid token'">
+    Confirm you are using the right token for the product you are calling — SMS tokens, OTP tokens, and Unified tokens are separate. Check that your `Authorization` header is formatted as `Bearer <token>` with no extra spaces or line breaks.
+  </Accordion>
+  <Accordion title="SMS sends work in the dashboard but fail via API">
+    The dashboard may use a different sender or a test balance. Verify that the sender name you pass in the API call matches an approved sender on your account, and that your live API token has sufficient balance.
+  </Accordion>
+  <Accordion title="OTP verification always returns 'OTP expired'">
+    Check the OTP expiry window configured in your KarFlows settings. If your users take longer than the expiry window to submit the code, shorten your UI flow or increase the expiry window. Always send a fresh OTP when the user requests a resend.
+  </Accordion>
+  <Accordion title="Unified sends fail with 'No delivery channel succeeded'">
+    Open **Unified API > Logs** in the dashboard. Each attempt entry shows which channel was tried and why it failed. Common causes are an offline QR device, a disconnected Meta account, or insufficient SMS balance as the final fallback.
+  </Accordion>
+</AccordionGroup>

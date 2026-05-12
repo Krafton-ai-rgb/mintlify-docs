@@ -1,0 +1,313 @@
+---
+title: "Unified Messaging API: Multi-Channel with Fallback"
+description: "Send messages and OTPs across WhatsApp QR, Meta WhatsApp, and SMS from a single endpoint with configurable channel order and automatic fallback routing."
+---
+
+The Unified Messaging API is the recommended starting point for new KarFlows integrations. It lets you specify an ordered list of channels — WhatsApp QR, Meta WhatsApp, and SMS — and a delivery mode, so KarFlows handles routing and fallback automatically without extra logic in your application. All channel attempts, including failures, are logged under a single request.
+
+## Authentication
+
+Include your Unified API token in every request as a Bearer token.
+
+```http
+Authorization: Bearer kfmsg_your_token
+Content-Type: application/json
+```
+
+## Send a message
+
+```http
+POST /api/omni/send
+```
+
+<ParamField body="to" type="string" required>
+  Recipient phone number in E.164 format, including the country code (e.g. `+255700000000`).
+</ParamField>
+
+<ParamField body="text" type="string" required>
+  The message body to deliver. Plain text only for SMS; WhatsApp supports Unicode.
+</ParamField>
+
+<ParamField body="channels" type="string[]">
+  Ordered list of channels to attempt. Accepted values: `whatsapp_qr`, `whatsapp_meta`, `sms`. When omitted, KarFlows uses your account's default channel order.
+</ParamField>
+
+<ParamField body="deliveryMode" type="string" default="fallback">
+  Controls how channels are used. `fallback` tries each channel in order and stops on the first success. `all` sends on every channel simultaneously regardless of success.
+</ParamField>
+
+<ParamField body="whatsappFrom" type="string">
+  Required when `whatsapp_qr` is included in `channels`. The phone number of the connected QR device, with country code (e.g. `447405993704`).
+</ParamField>
+
+<ParamField body="sender" type="string">
+  Required when `sms` is included in `channels`. Your approved SMS sender name registered in KarFlows.
+</ParamField>
+
+<ParamField body="metaTemplate" type="object">
+  Required when Meta WhatsApp requires a pre-approved template. Pass the template name, language, and any variable components here.
+</ParamField>
+
+<ParamField body="reference" type="string">
+  Your own idempotency or tracking value. Returned in logs and webhook payloads.
+</ParamField>
+
+### Delivery mode examples
+
+<Tabs>
+  <Tab title="WhatsApp first, SMS fallback">
+    KarFlows tries WhatsApp QR, then Meta WhatsApp, then SMS. Delivery stops at the first success.
+
+    ```json
+    {
+      "to": "+255700000000",
+      "text": "Your order has been received.",
+      "channels": ["whatsapp_qr", "whatsapp_meta", "sms"],
+      "deliveryMode": "fallback",
+      "whatsappFrom": "447405993704",
+      "sender": "APPROVED"
+    }
+    ```
+  </Tab>
+  <Tab title="SMS only">
+    Useful when you want to bypass WhatsApp entirely for a specific message type.
+
+    ```json
+    {
+      "to": "+255700000000",
+      "text": "Your order has been received.",
+      "channels": ["sms"],
+      "deliveryMode": "fallback",
+      "sender": "APPROVED"
+    }
+    ```
+  </Tab>
+  <Tab title="All channels simultaneously">
+    Sends on both WhatsApp QR and SMS at the same time. Use `all` for critical alerts where guaranteed delivery on every channel matters more than deduplication.
+
+    ```json
+    {
+      "to": "+255700000000",
+      "text": "Your order has been received.",
+      "channels": ["whatsapp_qr", "sms"],
+      "deliveryMode": "all",
+      "whatsappFrom": "447405993704",
+      "sender": "APPROVED"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### Full cURL example
+
+```bash
+curl -X POST "{{baseUrl}}/api/omni/send" \
+  -H "Authorization: Bearer kfmsg_your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+255700000000",
+    "text": "Your order has been received.",
+    "channels": ["whatsapp_qr", "whatsapp_meta", "sms"],
+    "deliveryMode": "fallback",
+    "whatsappFrom": "447405993704",
+    "sender": "APPROVED"
+  }'
+```
+
+---
+
+## Unified OTP
+
+KarFlows generates and verifies OTP codes server-side. You do not need to create or store codes yourself — send the phone number, receive a `pinId`, then verify the code the user enters.
+
+### Send an OTP
+
+```http
+POST /api/omni/otp/send
+```
+
+<ParamField body="to" type="string" required>
+  Recipient phone number in E.164 format.
+</ParamField>
+
+<ParamField body="channels" type="string[]">
+  Ordered list of channels for OTP delivery. Accepted values: `whatsapp_qr`, `whatsapp_meta`, `sms`.
+</ParamField>
+
+<ParamField body="deliveryMode" type="string" default="fallback">
+  `fallback` stops at the first successful channel. `all` delivers on every channel.
+</ParamField>
+
+<ParamField body="whatsappFrom" type="string">
+  Required when `whatsapp_qr` is in `channels`. The connected QR device phone number.
+</ParamField>
+
+<ParamField body="sender" type="string">
+  Required when `sms` is in `channels`. Your approved SMS sender name.
+</ParamField>
+
+<ParamField body="length" type="number" default="6">
+  Number of digits in the generated OTP code.
+</ParamField>
+
+<ParamField body="expiresIn" type="number" default="300">
+  Seconds before the OTP expires. Maximum is 3600 (one hour).
+</ParamField>
+
+<ParamField body="template" type="string">
+  Message template for the OTP. Use `{{code}}` where the code should appear and `{{minutes}}` for the expiry time in minutes. Example: `"Your login code is {{code}}. It expires in {{minutes}} minutes."`
+</ParamField>
+
+```bash
+curl -X POST "{{baseUrl}}/api/omni/otp/send" \
+  -H "Authorization: Bearer kfmsg_your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+255700000000",
+    "channels": ["whatsapp_qr", "sms"],
+    "deliveryMode": "fallback",
+    "whatsappFrom": "447405993704",
+    "sender": "APPROVED",
+    "length": 6,
+    "expiresIn": 300,
+    "template": "Your login code is {{code}}. It expires in {{minutes}} minutes."
+  }'
+```
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "message": "OTP sent",
+  "data": {
+    "pinId": "kfot_abc123xyz",
+    "recipient": "255700000000",
+    "status": "sent"
+  }
+}
+```
+
+Store `pinId` on your server, associated with the user's session. You will need it to verify the code.
+
+### Verify an OTP
+
+```http
+POST /api/omni/otp/verify
+```
+
+<ParamField body="pinId" type="string" required>
+  The `pinId` returned by the send endpoint.
+</ParamField>
+
+<ParamField body="pin" type="string" required>
+  The code entered by the user. Also accepted as `otp` or `code`.
+</ParamField>
+
+```bash
+curl -X POST "{{baseUrl}}/api/omni/otp/verify" \
+  -H "Authorization: Bearer kfmsg_your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "pinId": "kfot_abc123xyz",
+    "pin": "123456"
+  }'
+```
+
+**Success response:**
+
+```json
+{
+  "success": true,
+  "message": "OTP verified"
+}
+```
+
+**Error response (expired):**
+
+```json
+{
+  "success": false,
+  "message": "OTP has expired"
+}
+```
+
+**Error response (incorrect code):**
+
+```json
+{
+  "success": false,
+  "message": "Invalid OTP"
+}
+```
+
+### OTP security
+
+KarFlows enforces several controls to protect OTP verification flows:
+
+- **Server-side generation** — codes are never visible to the client application.
+- **Hashed storage** — KarFlows stores a hash of the code, not the plaintext value.
+- **Expiry windows** — every code expires after `expiresIn` seconds.
+- **Attempt limits** — too many incorrect guesses lock the `pinId` automatically.
+- **Rate limits** — KarFlows applies per-phone and per-IP rate limits to block enumeration.
+- **Audit logs** — failed, expired, and blocked attempts are all logged for review.
+
+<Warning>
+  Never generate OTP codes in frontend code or mobile apps. Always call the OTP API from your backend and pass only the `pinId` to the client.
+</Warning>
+
+---
+
+## Message logs
+
+Retrieve an audit trail of every Unified API request, including every channel attempt and its outcome.
+
+```http
+GET /api/omni/logs?limit=50
+```
+
+```bash
+curl "{{baseUrl}}/api/omni/logs?limit=50" \
+  -H "Authorization: Bearer kfmsg_your_token"
+```
+
+<Note>
+  Logs include every channel attempt, not only the final success. Use them to debug fallback behaviour and confirm delivery paths.
+</Note>
+
+---
+
+## Webhooks
+
+KarFlows can push real-time events to your server when routing, delivery, and OTP outcomes occur. Create webhooks in the dashboard under **Unified API > Webhooks**.
+
+<Note>
+  Webhook management follows your plan's Unified API access. If Unified API is disabled or your plan expires, you cannot create or modify webhooks until access is restored.
+</Note>
+
+### Available events
+
+| Event | Description |
+|---|---|
+| `message.sent` | A Unified text message was delivered successfully. |
+| `message.failed` | All selected channels failed. |
+| `message.routed` | Routing finished and all channel attempts were logged. |
+| `sms.sent` | The SMS channel was used successfully. |
+| `sms.failed` | The SMS channel was attempted and failed. |
+| `otp.sent` | A Unified OTP was delivered. |
+| `otp.verified` | OTP verification succeeded. |
+| `otp.failed` | OTP delivery or verification failed. |
+| `otp.expired` | The user attempted to verify an OTP after it expired. |
+
+### Webhook security headers
+
+Every webhook delivery from KarFlows includes the following headers:
+
+```http
+X-KarFlows-Event: message.sent
+X-KarFlows-Delivery: kfwh_1778175301000_k9x2abp1
+X-KarFlows-Timestamp: 1778175301
+X-KarFlows-Signature: sha256=...
+```
+
+Verify the `X-KarFlows-Signature` header using the webhook secret shown when you created the webhook. See the [Webhooks reference](/reference/webhooks) for full verification examples in multiple languages.

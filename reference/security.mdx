@@ -1,0 +1,92 @@
+---
+title: "KarFlows API Security Practices for Integrations"
+description: "Follow these required and recommended security practices to protect your KarFlows API tokens, OTP flows, sender names, and webhook endpoints in production."
+---
+
+Securing your KarFlows integration means keeping API tokens server-side, verifying webhook signatures, and controlling which values your backend sends to the API. The rules below are not optional hardening suggestions — they are the baseline practices that prevent unauthorized messaging charges, account compromise, and OTP bypass attacks.
+
+## Keep API tokens server-side
+
+KarFlows API tokens grant full access to send messages, verify OTPs, and consume your balance. Never include them in browser code, mobile app binaries, public repositories, or any environment a user could inspect.
+
+<Warning>
+Do not expose API tokens in client-side code. A leaked token lets anyone send messages on your account until you rotate it.
+</Warning>
+
+<CodeGroup>
+
+```javascript Bad — browser code
+// Do not do this
+const token = "kfmsg_live_token";
+fetch("https://your-karflows-domain.com/api/sms/send", {
+  headers: { Authorization: `Bearer ${token}` }
+});
+```
+
+```javascript Good — server-side only
+// Keep the token in an environment variable on your backend
+const baseUrl = process.env.KARFLOWS_BASE_URL || "https://your-karflows-domain.com";
+
+await fetch(`${baseUrl}/api/omni/send`, {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.KARFLOWS_UNIFIED_TOKEN}`,
+    "Content-Type": "application/json"
+  },
+  body: JSON.stringify(payload)
+});
+```
+
+</CodeGroup>
+
+Store tokens in environment variables or a secrets manager. Rotate them immediately from the KarFlows dashboard if you suspect a token has been exposed.
+
+## Use HTTPS for all requests
+
+All KarFlows API endpoints are served over HTTPS. Never send API calls over plain HTTP, and never disable TLS certificate verification in your HTTP client.
+
+## Implement the OTP flow on your backend
+
+The OTP verification flow must happen entirely on your server. Follow this sequence:
+
+<Steps>
+  <Step title="Call the send OTP endpoint from your backend">
+    Your server calls the KarFlows OTP send endpoint and receives a `pinId` in the response.
+  </Step>
+  <Step title="Store the pinId server-side">
+    Save the `pinId` against the user's session or account ID on your server. Do not expose it to the browser.
+  </Step>
+  <Step title="Prompt the user for the code">
+    Your frontend asks the user to enter the OTP they received. This is the only part that involves the client.
+  </Step>
+  <Step title="Verify from your backend">
+    Your server receives the code from the client, then calls the KarFlows OTP verify endpoint with the stored `pinId` and the submitted code.
+  </Step>
+  <Step title="Mark verified only on confirmed success">
+    Update the user's verified status only when KarFlows returns a successful verification response. Never mark a phone as verified based on client-side input alone.
+  </Step>
+</Steps>
+
+<Warning>
+Never let your frontend call the OTP verify endpoint directly. A client that can call verify directly can also be manipulated to skip the OTP check entirely.
+</Warning>
+
+## Lock down sender names
+
+Sender IDs must be pre-approved by KarFlows. Letting users supply arbitrary sender names in your UI exposes your account to policy violations and failed sends.
+
+<Tip>
+Store your approved sender names on your server and select from that list programmatically. Never pass a sender name value that originates from user input directly to the API.
+</Tip>
+
+## Verify webhook signatures
+
+Every webhook request from KarFlows includes an `X-KarFlows-Signature` header. Verify it before processing any event to confirm the request genuinely came from KarFlows and was not tampered with in transit.
+
+See [Webhooks](/reference/webhooks) for the full signature verification algorithm and a complete Node.js example.
+
+## Rotate credentials regularly
+
+- Rotate API tokens on a schedule and always after team member offboarding.
+- Rotate webhook signing secrets if you suspect they have been exposed. The dashboard lets you rotate a secret without deleting the endpoint.
+- Review active tokens in the dashboard periodically and disable any that are no longer in use.

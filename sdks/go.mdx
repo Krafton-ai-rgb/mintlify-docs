@@ -1,0 +1,258 @@
+---
+title: "Send Messages with the KarFlows Go SDK"
+description: "Integrate KarFlows into Go services using the standard net/http package. Send unified messages and OTPs from any Go microservice or backend application."
+---
+
+KarFlows works with Go's standard library — no third-party HTTP client required. The examples below use `net/http`, `encoding/json`, and `os` from the standard library, making them compatible with any Go project without additional dependencies.
+
+## Prerequisites
+
+<Steps>
+  <Step title="Set your environment variables">
+    Export your credentials in your shell or deployment environment:
+
+    ```bash
+    export KARFLOWS_BASE_URL="https://your-karflows-domain.com"
+    export KARFLOWS_UNIFIED_TOKEN="your_unified_token_here"
+    ```
+  </Step>
+  <Step title="Verify your Go version">
+    Run `go version` and confirm you're on Go 1.18 or later. The examples use `map[string]any`, which requires Go 1.18+.
+  </Step>
+</Steps>
+
+## Send a unified message
+
+The example below sends a message across WhatsApp and SMS with fallback delivery mode — KarFlows tries each channel in order and stops at the first successful delivery.
+
+```go send_message.go
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+)
+
+func main() {
+	baseURL := os.Getenv("KARFLOWS_BASE_URL")
+	if baseURL == "" {
+		baseURL = "https://your-karflows-domain.com"
+	}
+	token := os.Getenv("KARFLOWS_UNIFIED_TOKEN")
+
+	payload := map[string]any{
+		"to":           "+255700000000",
+		"text":         "Your order has been received.",
+		"channels":     []string{"whatsapp_qr", "sms"},
+		"deliveryMode": "fallback",
+		"whatsappFrom": "447405993704",
+		"sender":       "APPROVED",
+	}
+
+	body, err := json.Marshal(payload)
+	if err != nil {
+		panic(err)
+	}
+
+	req, err := http.NewRequest("POST", baseURL+"/api/omni/send", bytes.NewReader(body))
+	if err != nil {
+		panic(err)
+	}
+
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+
+	fmt.Println("Status:", res.Status)
+}
+```
+
+<Note>
+`http.DefaultClient` has no timeout by default. For production use, create a custom client with a timeout set: `&http.Client{Timeout: 30 * time.Second}`.
+</Note>
+
+## Use a typed struct
+
+Replace the generic `map[string]any` with a typed struct to get compile-time safety and cleaner code in larger projects:
+
+```go send_message_typed.go
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"time"
+)
+
+type MessageRequest struct {
+	To           string   `json:"to"`
+	Text         string   `json:"text"`
+	Channels     []string `json:"channels"`
+	DeliveryMode string   `json:"deliveryMode"`
+	WhatsappFrom string   `json:"whatsappFrom"`
+	Sender       string   `json:"sender"`
+}
+
+func sendMessage(req MessageRequest) (*http.Response, error) {
+	baseURL := os.Getenv("KARFLOWS_BASE_URL")
+	if baseURL == "" {
+		baseURL = "https://your-karflows-domain.com"
+	}
+	token := os.Getenv("KARFLOWS_UNIFIED_TOKEN")
+
+	body, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+
+	httpReq, err := http.NewRequest("POST", baseURL+"/api/omni/send", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+
+	httpReq.Header.Set("Authorization", "Bearer "+token)
+	httpReq.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 30 * time.Second}
+	return client.Do(httpReq)
+}
+
+func main() {
+	res, err := sendMessage(MessageRequest{
+		To:           "+255700000000",
+		Text:         "Your order has been received.",
+		Channels:     []string{"whatsapp_qr", "sms"},
+		DeliveryMode: "fallback",
+		WhatsappFrom: "447405993704",
+		Sender:       "APPROVED",
+	})
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+
+	fmt.Println("Status:", res.Status)
+}
+```
+
+## OTP flow
+
+Send a PIN to your user's phone and verify the code they submit.
+
+### Send an OTP
+
+```go otp_send.go
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"time"
+)
+
+type OTPSendRequest struct {
+	To       string   `json:"to"`
+	Channels []string `json:"channels"`
+}
+
+type OTPSendResponse struct {
+	PinID string `json:"pinId"`
+}
+
+func sendOTP(to string) (string, error) {
+	baseURL := os.Getenv("KARFLOWS_BASE_URL")
+	if baseURL == "" {
+		baseURL = "https://your-karflows-domain.com"
+	}
+	token := os.Getenv("KARFLOWS_UNIFIED_TOKEN")
+
+	payload := OTPSendRequest{To: to, Channels: []string{"whatsapp_qr", "sms"}}
+	body, _ := json.Marshal(payload)
+
+	req, _ := http.NewRequest("POST", baseURL+"/api/omni/otp/send", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 30 * time.Second}
+	res, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+
+	var result OTPSendResponse
+	json.NewDecoder(res.Body).Decode(&result)
+
+	fmt.Println("Pin ID:", result.PinID)
+	return result.PinID, nil
+}
+```
+
+### Verify an OTP
+
+```go otp_verify.go
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"os"
+	"time"
+)
+
+type OTPVerifyRequest struct {
+	PinID string `json:"pinId"`
+	Pin   string `json:"pin"`
+}
+
+type OTPVerifyResponse struct {
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+}
+
+func verifyOTP(pinID, pin string) (bool, error) {
+	baseURL := os.Getenv("KARFLOWS_BASE_URL")
+	if baseURL == "" {
+		baseURL = "https://your-karflows-domain.com"
+	}
+	token := os.Getenv("KARFLOWS_UNIFIED_TOKEN")
+
+	payload := OTPVerifyRequest{PinID: pinID, Pin: pin}
+	body, _ := json.Marshal(payload)
+
+	req, _ := http.NewRequest("POST", baseURL+"/api/omni/otp/verify", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 30 * time.Second}
+	res, err := client.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer res.Body.Close()
+
+	var result OTPVerifyResponse
+	json.NewDecoder(res.Body).Decode(&result)
+
+	return result.Success, nil
+}
+```
+
+<Tip>
+Pass a `context.Context` to `http.NewRequestWithContext` in long-running services so you can cancel in-flight requests on shutdown or timeout — this is especially important in gRPC and HTTP server handlers.
+</Tip>

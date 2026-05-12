@@ -1,0 +1,54 @@
+---
+title: "KarFlows: Multi-Channel Messaging Platform"
+description: "KarFlows lets your application send SMS, OTP, and WhatsApp messages through one API with intelligent fallback routing across channels."
+---
+
+KarFlows gives your application a single, clean messaging layer for customer notifications, OTP verification, WhatsApp delivery, SMS fallback, and message logs. Instead of managing separate SDKs for each channel, you configure your channel preferences once and KarFlows handles the routing.
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Send your first message in under 5 minutes using the Unified Messaging API.
+  </Card>
+  <Card title="Authentication" icon="key" href="/authentication">
+    Learn how to get your API token and authenticate every request.
+  </Card>
+  <Card title="Messaging APIs" icon="paper-plane" href="/apis/unified">
+    Explore the Unified, SMS, OTP, WhatsApp QR, and Meta WhatsApp APIs.
+  </Card>
+  <Card title="SDKs" icon="code" href="/sdks/overview">
+    Use official client libraries for Node.js, Python, PHP, Go, and C#.
+  </Card>
+</CardGroup>
+
+## What KarFlows does
+
+KarFlows routes your messages across WhatsApp QR, Meta WhatsApp Cloud API, and SMS from one token and one API call. You choose which channels to try and in what order — KarFlows does the rest.
+
+<CardGroup cols={2}>
+  <Card title="Unified Messaging" icon="arrows-split-up-and-left" href="/apis/unified">
+    WhatsApp-first delivery with automatic SMS fallback in a single request.
+  </Card>
+  <Card title="OTP Verification" icon="shield-check" href="/apis/otp">
+    Generate, deliver, and verify one-time codes across any supported channel.
+  </Card>
+  <Card title="Webhooks" icon="webhook" href="/reference/webhooks">
+    Receive real-time delivery receipts and OTP events in your application.
+  </Card>
+  <Card title="Message Logs" icon="list" href="/reference/logs">
+    Audit every send attempt, channel result, and delivery status.
+  </Card>
+</CardGroup>
+
+## Get started in 3 steps
+
+<Steps>
+  <Step title="Get your API token">
+    Open the KarFlows dashboard, navigate to the product you want to use (Unified API, SMS, or OTP), and generate your API token.
+  </Step>
+  <Step title="Send a message">
+    Make a POST request to the Unified Messaging API with your token, recipient, and preferred channels. KarFlows routes the message automatically.
+  </Step>
+  <Step title="Handle delivery events">
+    Configure a webhook endpoint in the dashboard to receive real-time delivery receipts and OTP status updates in your application.
+  </Step>
+</Steps>

@@ -1,0 +1,140 @@
+---
+title: "WhatsApp QR API: Send via Connected Devices"
+description: "Send WhatsApp text, media, documents, audio, and location messages through a WhatsApp account connected to KarFlows by scanning a QR code."
+---
+
+The WhatsApp QR REST API lets you send messages through a WhatsApp account connected to KarFlows by scanning a QR code — the same way WhatsApp Web works. Once a device is connected, your backend can send text, images, video, audio, documents, and location messages to any WhatsApp number. You do not need a WhatsApp Business API account for this method.
+
+<Note>
+  For production, high-volume delivery or automatic channel fallback, pair the WhatsApp QR API with the [Unified Messaging API](/apis/unified). The Unified API manages QR sessions and falls back to Meta WhatsApp or SMS when the QR session is unavailable.
+</Note>
+
+## Authentication
+
+```http
+Authorization: Bearer your_qr_token
+Content-Type: application/json
+```
+
+Your QR token is different from your Unified Messaging or SMS token. Find it in the KarFlows dashboard under **Devices > QR Devices > API Token**.
+
+---
+
+## Send a message
+
+```http
+POST /api/qr/rest/send_message
+```
+
+Both `GET` and `POST` are accepted. Use `POST` for all production integrations.
+
+### Required parameters
+
+<ParamField body="messageType" type="string" required>
+  The type of message to send. Accepted values: `text`, `image`, `video`, `audio`, `document`, `location`.
+</ParamField>
+
+<ParamField body="requestType" type="string" required>
+  Must match the HTTP method you use: `GET` or `POST`. Use `POST` for all production requests.
+</ParamField>
+
+<ParamField body="token" type="string" required>
+  Your QR REST API token. Also passed in the `Authorization` header.
+</ParamField>
+
+<ParamField body="from" type="string" required>
+  The sender's phone number associated with the connected QR device, including the country code (e.g. `+447405993704`). This must match the device registered in your account.
+</ParamField>
+
+<ParamField body="to" type="string" required>
+  Recipient's WhatsApp phone number in E.164 format, including the country code (e.g. `+255700000000`).
+</ParamField>
+
+---
+
+## Text message
+
+```bash
+curl -X POST "{{baseUrl}}/api/qr/rest/send_message" \
+  -H "Authorization: Bearer your_qr_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "messageType": "text",
+    "requestType": "POST",
+    "token": "your_qr_token",
+    "from": "+447405993704",
+    "to": "+255700000000",
+    "text": "Hello from KarFlows"
+  }'
+```
+
+<ParamField body="text" type="string">
+  Required when `messageType` is `text`. The message body to deliver.
+</ParamField>
+
+---
+
+## Media messages
+
+For media types, provide the URL of the file you want to send. KarFlows fetches and forwards the media to WhatsApp.
+
+### Media parameter reference
+
+| Message type | Required field | Optional field |
+|---|---|---|
+| `image` | `imageUrl` | `caption` |
+| `video` | `videoUrl` | `caption` |
+| `audio` | `aacUrl` | — |
+| `document` | `docUrl` | `caption` |
+| `location` | `lat`, `long` | `title` |
+
+### Image example
+
+```bash
+curl -X POST "{{baseUrl}}/api/qr/rest/send_message" \
+  -H "Authorization: Bearer your_qr_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "messageType": "image",
+    "requestType": "POST",
+    "token": "your_qr_token",
+    "from": "+447405993704",
+    "to": "+255700000000",
+    "imageUrl": "https://example.com/receipt.png",
+    "caption": "Your order receipt"
+  }'
+```
+
+### Location example
+
+```bash
+curl -X POST "{{baseUrl}}/api/qr/rest/send_message" \
+  -H "Authorization: Bearer your_qr_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "messageType": "location",
+    "requestType": "POST",
+    "token": "your_qr_token",
+    "from": "+447405993704",
+    "to": "+255700000000",
+    "lat": "-6.7924",
+    "long": "39.2083",
+    "title": "Our office"
+  }'
+```
+
+---
+
+## Session stability
+
+QR-based connections depend on the connected device remaining online and logged in.
+
+<Warning>
+  QR sessions can disconnect if the WhatsApp device is logged out, loses power, or if session files are deleted on the server. When the session disconnects, messages will fail until the device is reconnected by scanning a new QR code.
+</Warning>
+
+To minimise disruption:
+
+- Monitor session status in the KarFlows dashboard under **Devices**.
+- Set up the [Unified Messaging API](/apis/unified) with `whatsapp_qr` as the primary channel and `sms` as a fallback so messages still reach users when the QR session is down.
+- Always include the full country code in both `from` and `to` fields.

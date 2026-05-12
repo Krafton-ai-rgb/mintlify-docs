@@ -1,0 +1,117 @@
+---
+title: 'Unified Routing: Multi-Channel Delivery Logic'
+description: 'Learn how KarFlows decides which channel delivers your message, how fallback and broadcast modes work, and how channel readiness is verified before sending.'
+---
+
+Unified Routing is the layer in KarFlows that decides, at the moment of delivery, which channel actually carries your message. When you call the Unified API, you specify a list of channels and a delivery mode. KarFlows then evaluates each channel's readiness, applies your chosen mode, and handles fallback or broadcast automatically — without requiring you to manage per-channel delivery logic in your application.
+
+## Specifying channel order
+
+The order of the `channels` array determines the sequence KarFlows uses when routing. In fallback mode, channels are tried from first to last. In all mode, all channels in the array receive the message concurrently.
+
+<CodeGroup>
+```json Recommended default order
+{
+  "channels": ["whatsapp_qr", "whatsapp_meta", "sms"]
+}
+```
+</CodeGroup>
+
+The recommended order prioritises WhatsApp QR (lowest cost, richest features), then Meta WhatsApp as a secondary option, then SMS as the universal fallback.
+
+## Delivery modes
+
+### Fallback
+
+KarFlows attempts channels in order and stops after the first successful delivery. If a channel is unavailable or fails, it moves to the next one.
+
+<CodeGroup>
+```json Fallback mode
+{
+  "channels": ["whatsapp_qr", "whatsapp_meta", "sms"],
+  "deliveryMode": "fallback"
+}
+```
+</CodeGroup>
+
+Use `fallback` for:
+- OTP and verification codes
+- Order alerts and status updates
+- Booking confirmations
+- Any scenario where cost control matters
+
+### All
+
+KarFlows sends to every channel in the list simultaneously, regardless of whether other channels succeed.
+
+<CodeGroup>
+```json All mode
+{
+  "channels": ["whatsapp_qr", "sms"],
+  "deliveryMode": "all"
+}
+```
+</CodeGroup>
+
+Use `all` when:
+- The message is time-critical and you need maximum reach
+- A customer has explicitly opted in to receive both WhatsApp and SMS notifications
+- Your organisation requires a written SMS record alongside a WhatsApp delivery
+
+<Warning>
+In `all` mode, each channel that successfully delivers the message is billed independently. Confirm this is intentional before using it for high-volume sends.
+</Warning>
+
+## Channel readiness checks
+
+Before routing to any channel, KarFlows verifies that the channel is ready to receive the message. A channel that fails its readiness check is skipped in fallback mode or returns an error in all mode.
+
+| Channel | Readiness check |
+| --- | --- |
+| WhatsApp QR | Sender device exists, belongs to your account, and has an active session |
+| Meta WhatsApp | Your Meta connection is active and the phone ID and token are valid |
+| SMS | SMS API is active, sender name is approved, and your account has sufficient balance |
+
+## Charging logic
+
+KarFlows charges only for channels that successfully deliver the message.
+
+<Tabs>
+  <Tab title="Fallback example">
+    If your channel order is `whatsapp_qr → whatsapp_meta → sms` and both WhatsApp channels fail:
+
+    ```text
+    whatsapp_qr  →  failed
+    whatsapp_meta  →  failed
+    sms  →  sent ✓
+    ```
+
+    Only the SMS delivery is charged. The failed WhatsApp attempts are not billed.
+  </Tab>
+  <Tab title="All mode example">
+    If you send to both `whatsapp_qr` and `sms` in all mode and both succeed:
+
+    ```text
+    whatsapp_qr  →  sent ✓
+    sms  →  sent ✓
+    ```
+
+    Both channels are charged. If one channel fails, only the successful one is billed.
+  </Tab>
+</Tabs>
+
+## Recommended route policies
+
+Use these as starting points when deciding which channels and mode to use for each message type in your application:
+
+| Use case | Channels | Mode |
+| --- | --- | --- |
+| Login OTP | `whatsapp_qr`, `sms` | `fallback` |
+| High-risk OTP | `whatsapp_qr`, `sms` | `all` |
+| Order confirmation | `whatsapp_qr`, `whatsapp_meta`, `sms` | `fallback` |
+| Marketing SMS | `sms` | `fallback` |
+| Support notification | `whatsapp_qr` | `fallback` |
+
+<Info>
+For most transactional use cases, `fallback` mode with the default channel order (`whatsapp_qr`, `whatsapp_meta`, `sms`) gives you the best balance of cost, deliverability, and feature richness.
+</Info>

@@ -1,0 +1,129 @@
+---
+title: 'Automation Flows: Building Customer Journeys'
+description: 'Learn how KarFlows Automation Flows let you design chatbots, webhook-triggered notifications, broadcast campaigns, and human handoff logic visually.'
+---
+
+Automation Flows are KarFlows' visual workflow engine. Instead of writing custom state management code, you design the steps of a customer interaction as a graph of connected nodes. A flow can reply to incoming WhatsApp messages, collect and save information, call your external APIs, branch based on conditions, and hand off to a human agent when needed.
+
+## Flow types
+
+Choose the flow type that matches how your workflow is triggered:
+
+| Flow type | Trigger |
+| --- | --- |
+| WhatsApp Chatbot | An incoming WhatsApp message from a customer |
+| Webhook Automation | An inbound webhook payload from a store, booking system, or CRM |
+| Broadcast Flow | A scheduled or campaign-triggered outbound message |
+| Unified Messaging | An API-triggered message with channel fallback logic |
+
+## Available nodes
+
+Flows are built by connecting nodes. Each node performs one action in the sequence:
+
+| Node | What it does |
+| --- | --- |
+| Send Message | Sends text, media, or interactive replies to the customer |
+| Condition | Branches the flow based on message content or a saved variable |
+| Response Saver | Captures a customer's reply and stores it as a variable |
+| Make Request | Calls an external HTTP API and saves the response |
+| Delay | Pauses the flow before the next step for a more natural pace |
+| Reset Session | Clears all saved variables for the current conversation |
+| Send Email | Sends an SMTP notification to your team |
+| Google Sheets | Writes a row to a connected Google Sheet |
+| Agent Transfer | Pauses automation and hands the conversation to a human agent |
+| AI Transfer | Passes the conversation to an AI assistant node |
+
+## Using variables
+
+Variables let you pass information collected in one node into a later node. Wrap a variable path in triple braces to reference it in a message or condition.
+
+<CodeGroup>
+```text Variable syntax
+{{{customer.name}}}
+{{{customer.phone}}}
+{{{order.id}}}
+{{{payment_method.text}}}
+```
+</CodeGroup>
+
+In Webhook Automation flows, variables support nested JSON paths, so you can extract deeply nested fields directly from incoming webhook payloads without preprocessing.
+
+## Common flow patterns
+
+<Tabs>
+  <Tab title="Booking flow">
+    A booking flow collects service details from the customer, checks availability with your backend, and confirms the reservation.
+
+    <Steps>
+      <Step title="Start the conversation">
+        The initial node greets the customer and asks which service or product they want to book.
+      </Step>
+      <Step title="Save the response">
+        Use a Response Saver node to store the customer's choice as a variable.
+      </Step>
+      <Step title="Collect date and location">
+        Follow up with additional questions and save each answer.
+      </Step>
+      <Step title="Check availability">
+        Use a Make Request node to call your availability API with the collected variables.
+      </Step>
+      <Step title="Branch on availability">
+        Add a Condition node that reads the API response. If a slot is available, send a payment link. If not, suggest alternatives.
+      </Step>
+      <Step title="Confirm the booking">
+        After payment or confirmation, send a summary message and optionally log the booking to Google Sheets.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Webhook automation">
+    Use a Webhook Automation flow when an external system triggers the message — for example, when an order is placed or a payment is received.
+
+    Common trigger events:
+    - Ecommerce order placed
+    - Booking request created
+    - Payment received
+    - Shipping status changed
+    - Lead captured from a website form
+
+    <Steps>
+      <Step title="Extract the phone number">
+        Pull the recipient's phone number from the webhook payload using a variable path.
+      </Step>
+      <Step title="Send a confirmation">
+        Use a Send Message node to deliver a short, relevant update.
+      </Step>
+      <Step title="Add a delay if needed">
+        Insert a Delay node when messages sent too quickly feel automated or jarring.
+      </Step>
+      <Step title="Branch on status">
+        Use a Condition node to send different messages based on payment method, order status, or other payload fields.
+      </Step>
+      <Step title="Handle failure">
+        Add a fallback path that sends an SMS if WhatsApp delivery is unavailable.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Human agent handoff
+
+When a customer asks to speak with a person, your flow should stop sending automated replies immediately so the agent's responses are not interrupted by the bot.
+
+Implement handoff with the Agent Transfer node, which:
+
+1. Sends a handoff confirmation message to the customer
+2. Disables automatic replies for that conversation
+3. Notifies the assigned agent
+4. Re-enables automation after a timeout or when an agent manually resets the session
+
+<Warning>
+Do not leave automation active after triggering a handoff. If the bot continues to reply while an agent is handling the conversation, the customer experience breaks down and agents lose context.
+</Warning>
+
+## Best practices
+
+- Keep individual messages short. Long walls of text in a chat context reduce engagement.
+- Add small Delay nodes between sequential messages in long flows to make the interaction feel more natural.
+- Validate important inputs — such as phone numbers, dates, or amounts — before saving them as variables.
+- Always include a path to human support. Not every customer journey can be fully automated.
+- Keep payment processing and OTP verification server-side. Use Make Request nodes to trigger these operations rather than handling sensitive logic inside the flow itself.

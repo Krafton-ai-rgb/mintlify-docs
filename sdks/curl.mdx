@@ -1,0 +1,129 @@
+---
+title: "Test KarFlows APIs with cURL from Any Terminal"
+description: "Copy-paste cURL commands for every KarFlows endpoint. Test unified messages, SMS, and OTP flows from your terminal, cPanel SSH, or shell scripts."
+---
+
+cURL is the fastest way to verify your KarFlows credentials, test an endpoint before writing application code, or debug a delivery issue from a server shell. All examples below are self-contained — set two environment variables and copy-paste any command directly into your terminal.
+
+## Set up your environment
+
+Export your base URL and tokens once per session. Every example below references these variables:
+
+```bash
+export BASE_URL="https://your-karflows-domain.com"
+export KARFLOWS_UNIFIED_TOKEN="your_unified_token_here"
+export KARFLOWS_SMS_TOKEN="your_sms_token_here"
+```
+
+<Tip>
+Add these exports to your `~/.bashrc` or `~/.zshrc` so they're available in every new shell session without re-entering them.
+</Tip>
+
+## Unified message
+
+Send a message across WhatsApp and SMS with automatic channel fallback. KarFlows tries each channel in the order listed and stops at the first successful delivery.
+
+```bash
+curl -X POST "$BASE_URL/api/omni/send" \
+  -H "Authorization: Bearer $KARFLOWS_UNIFIED_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+255700000000",
+    "text": "Your order has been received.",
+    "channels": ["whatsapp_qr", "sms"],
+    "deliveryMode": "fallback",
+    "whatsappFrom": "447405993704",
+    "sender": "APPROVED"
+  }'
+```
+
+<Note>
+Replace `+255700000000` with a real phone number in E.164 format (country code + number, no spaces or dashes). Replace `447405993704` with your registered WhatsApp sender number.
+</Note>
+
+## SMS
+
+Send a direct SMS message using the SMS-only endpoint and token:
+
+```bash
+curl -X POST "$BASE_URL/api/sms/send" \
+  -H "Authorization: Bearer $KARFLOWS_SMS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+255700000000",
+    "sender": "APPROVED",
+    "text": "Your booking is confirmed."
+  }'
+```
+
+## OTP flow
+
+The OTP flow requires two requests: one to send the PIN and one to verify the code your user submits.
+
+### Send an OTP
+
+```bash
+curl -X POST "$BASE_URL/api/omni/otp/send" \
+  -H "Authorization: Bearer $KARFLOWS_UNIFIED_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+255700000000",
+    "channels": ["whatsapp_qr", "sms"],
+    "deliveryMode": "fallback"
+  }'
+```
+
+The response includes a `pinId` value. Copy it — you need it for the verify request.
+
+### Verify an OTP
+
+Replace `kfot_...` with the `pinId` from the send response, and `123456` with the code the user entered:
+
+```bash
+curl -X POST "$BASE_URL/api/omni/otp/verify" \
+  -H "Authorization: Bearer $KARFLOWS_UNIFIED_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "pinId": "kfot_...",
+    "pin": "123456"
+  }'
+```
+
+## Inspect the full response
+
+Add `-i` to include HTTP response headers in the output. This is useful when debugging authentication errors or rate limit responses:
+
+```bash
+curl -i -X POST "$BASE_URL/api/omni/send" \
+  -H "Authorization: Bearer $KARFLOWS_UNIFIED_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+255700000000",
+    "text": "Test message.",
+    "channels": ["sms"],
+    "deliveryMode": "fallback",
+    "sender": "APPROVED"
+  }'
+```
+
+## Pretty-print JSON responses
+
+Pipe the output through `jq` to format the JSON response for easier reading:
+
+```bash
+curl -s -X POST "$BASE_URL/api/omni/send" \
+  -H "Authorization: Bearer $KARFLOWS_UNIFIED_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+255700000000",
+    "text": "Your order has been received.",
+    "channels": ["whatsapp_qr", "sms"],
+    "deliveryMode": "fallback",
+    "whatsappFrom": "447405993704",
+    "sender": "APPROVED"
+  }' | jq .
+```
+
+<Note>
+Install `jq` with `apt install jq` (Debian/Ubuntu), `brew install jq` (macOS), or `yum install jq` (RHEL/CentOS) if it's not already available on your system.
+</Note>

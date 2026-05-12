@@ -1,0 +1,126 @@
+---
+title: "Meta WhatsApp API: Cloud API Business Messaging"
+description: "Send conversational messages and pre-approved templates through a WhatsApp Business account connected to KarFlows via the Meta WhatsApp Cloud API."
+---
+
+The KarFlows Meta WhatsApp API lets you send messages through a WhatsApp Business account connected to KarFlows via the Meta Cloud API. Unlike QR-based connections, Meta WhatsApp uses the official Business API — it is more stable, supports approved message templates for outbound notifications, and does not depend on a physical device staying online. Use this API when your organisation has a WhatsApp Business account and needs reliable, high-volume outbound messaging.
+
+## When to use Meta WhatsApp
+
+<Tabs>
+  <Tab title="Use Meta WhatsApp when">
+    - Your organisation has connected a WhatsApp Business account in KarFlows.
+    - You need stable API delivery that does not depend on a phone or QR session.
+    - You need pre-approved WhatsApp message templates for outbound notifications.
+    - You need official Meta Cloud API behaviour, including delivery receipts and read receipts.
+  </Tab>
+  <Tab title="Use QR WhatsApp when">
+    - You do not have a WhatsApp Business API account.
+    - You need to send media messages such as images, video, audio, or documents.
+    - You are prototyping or testing before applying for a Business account.
+  </Tab>
+</Tabs>
+
+---
+
+## Authentication
+
+Pass your Meta WhatsApp API token as a query parameter on every request.
+
+```http
+POST /api/v1/send-message?token=API_KEY
+```
+
+---
+
+## Conversational messages
+
+Use the conversational endpoint for free-form messages within an active 24-hour conversation window. WhatsApp permits free-form text when the customer sent you a message in the last 24 hours.
+
+```http
+POST /api/v1/send-message?token=API_KEY
+```
+
+```bash
+curl -X POST "{{baseUrl}}/api/v1/send-message?token=YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+255700000000",
+    "message": "Your order #1234 has been dispatched and will arrive by Friday."
+  }'
+```
+
+---
+
+## Template messages
+
+Outside the 24-hour window, WhatsApp requires a pre-approved template. Use the template endpoint and pass the template name along with any variable values.
+
+```http
+POST /api/v1/send_templet?token=API_KEY
+```
+
+```bash
+curl -X POST "{{baseUrl}}/api/v1/send_templet?token=YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+255700000000",
+    "templateName": "order_confirmation",
+    "languageCode": "en",
+    "components": [
+      {
+        "type": "body",
+        "parameters": [
+          { "type": "text", "text": "1234" },
+          { "type": "text", "text": "Friday" }
+        ]
+      }
+    ]
+  }'
+```
+
+<Note>
+  Templates must be submitted and approved by Meta before you can use them. You can manage templates in **Settings > WhatsApp Templates** inside the KarFlows dashboard. Approval typically takes 24 hours.
+</Note>
+
+---
+
+## Using Meta WhatsApp in Unified routing
+
+You do not have to call the Meta WhatsApp endpoints directly. You can include `whatsapp_meta` as a channel in the [Unified Messaging API](/apis/unified) and let KarFlows route to it automatically.
+
+```json
+{
+  "to": "+255700000000",
+  "text": "Your order has been received.",
+  "channels": ["whatsapp_meta", "sms"],
+  "deliveryMode": "fallback"
+}
+```
+
+When `whatsapp_meta` is in your channel list and the Meta account cannot send — for example, if the Business account is disconnected — the Unified API falls back to the next channel in your list.
+
+<Tip>
+  For the most resilient delivery, combine Meta WhatsApp and SMS in the Unified API with `deliveryMode: "fallback"`. This covers both users inside and outside the 24-hour conversation window, and provides an SMS safety net.
+</Tip>
+
+---
+
+## Connecting a WhatsApp Business account
+
+To use the Meta WhatsApp API, you need to connect a WhatsApp Business account in the KarFlows dashboard.
+
+<Steps>
+  <Step title="Open Meta WhatsApp settings">
+    In the KarFlows dashboard, go to **Settings > WhatsApp Business** and click **Connect Account**.
+  </Step>
+  <Step title="Authorise with Meta">
+    Complete the Meta Business verification flow. You will need a Facebook Business Manager account and a phone number registered as a WhatsApp Business number.
+  </Step>
+  <Step title="Copy your API token">
+    After connecting, copy the API token from the dashboard and use it in your requests as the `token` query parameter.
+  </Step>
+  <Step title="Create and submit templates">
+    Go to **Settings > WhatsApp Templates** to create message templates. Submit them for Meta approval before using the template endpoint.
+  </Step>
+</Steps>

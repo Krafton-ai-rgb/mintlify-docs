@@ -1,0 +1,61 @@
+---
+title: "KarFlows API Rate Limits and Retry Behavior"
+description: "Learn which KarFlows operations are rate-limited, the recommended per-phone and per-IP thresholds, and how to handle rate limit errors in your integration."
+---
+
+KarFlows applies rate limits to sensitive operations — particularly OTP — to protect your users and your account from abuse and runaway retry loops. Understanding these limits lets you design your integration to stay within them and handle the occasional limit error gracefully without disrupting your users.
+
+## Recommended production limits
+
+The table below shows the suggested thresholds for OTP operations. These limits apply per phone number and per originating IP address independently.
+
+| Action | Suggested limit |
+| --- | --- |
+| OTP send to one phone number | 5 requests per 10 minutes |
+| OTP verify for one `pinId` | 8 attempts per 15 minutes |
+| OTP send from one IP address | 30 requests per 10 minutes |
+| OTP verify from one IP address | 60 attempts per 15 minutes |
+
+<Info>
+These are recommended thresholds, not hard-coded API limits. Your KarFlows admin configures the actual limits for your account. Contact your admin if your use case requires higher throughput.
+</Info>
+
+## Rate limit error response
+
+When your request exceeds the configured limit, the API returns a `429` HTTP status with a JSON body explaining the restriction:
+
+```json
+{
+  "success": false,
+  "message": "Too many OTP requests for this phone. Please wait before requesting another code."
+}
+```
+
+The `message` field describes which limit was hit — phone-level or IP-level — so you can surface a helpful message to the user.
+
+## How to handle rate limits
+
+<Steps>
+  <Step title="Catch 429 responses">
+    Check the HTTP status code on every API call. When you receive a `429`, stop retrying immediately and inform the user to wait.
+  </Step>
+  <Step title="Show a user-facing wait message">
+    Display a countdown or a clear instruction such as "You can request a new code in 5 minutes." Do not allow the user to trigger another request until the wait period has passed.
+  </Step>
+  <Step title="Implement server-side throttling">
+    Track OTP send attempts per phone number in your own backend. Reject requests that exceed your internal limit before they ever reach the KarFlows API. This prevents abuse at the source and reduces unnecessary API calls.
+  </Step>
+  <Step title="Never retry aggressively from frontend code">
+    Do not add automatic retry logic for OTP send or verify calls in browser or mobile code. Aggressive retries amplify rate limit pressure and can lock a phone number out for longer periods.
+  </Step>
+</Steps>
+
+## Best practices
+
+<Tip>
+Add an exponential back-off with jitter for any non-OTP operation that returns a `429`. Start with a 1-second delay, double it on each retry, and cap at 30 seconds.
+</Tip>
+
+<Warning>
+Rate limits apply to your originating IP as well as the destination phone number. If your backend sends OTPs from a single server IP at high volume, you may hit the IP-level limit even when individual phone numbers are under threshold. Use a queue to smooth out burst traffic.
+</Warning>

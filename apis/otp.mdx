@@ -1,0 +1,216 @@
+---
+title: "OTP API: Generate, Deliver, and Verify Codes"
+description: "Use the KarFlows OTP API to generate, deliver by SMS, and verify one-time passcodes for phone number verification without storing codes yourself."
+---
+
+The KarFlows OTP API handles the full one-time passcode lifecycle: it generates a cryptographically random code, delivers it to a phone number by SMS, and verifies the code your user provides — all without you storing or comparing codes yourself. Use the standalone OTP API when SMS delivery is sufficient. For OTP delivery over WhatsApp with SMS fallback, use [Unified OTP](/apis/unified#unified-otp) instead.
+
+## Authentication
+
+```http
+Authorization: Bearer kfotp_your_token
+Content-Type: application/json
+```
+
+<Note>
+  The OTP API token (`kfotp_`) is separate from the SMS token (`kfsms_`) and the Unified token (`kfmsg_`). Each token is scoped to its API.
+</Note>
+
+---
+
+## Send an OTP
+
+KarFlows generates the code, sends it via SMS, and returns a `pinId` you use to verify the code later.
+
+```http
+POST /api/sms/otp/send
+```
+
+<ParamField body="to" type="string" required>
+  Recipient phone number in E.164 format, including the country code (e.g. `+255700000000`).
+</ParamField>
+
+```bash
+curl -X POST "{{baseUrl}}/api/sms/otp/send" \
+  -H "Authorization: Bearer kfotp_your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+255700000000"
+  }'
+```
+
+### Send response
+
+```json
+{
+  "success": true,
+  "message": "OTP sent",
+  "data": {
+    "pinId": "123456789",
+    "recipient": "255700000000",
+    "status": "sent"
+  }
+}
+```
+
+<ResponseField name="success" type="boolean" required>
+  `true` when the OTP was accepted and dispatched by the SMS gateway.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="data properties">
+    <ResponseField name="pinId" type="string">
+      Opaque identifier for this OTP session. Store this on your server and associate it with the user's session or request. You will pass it to the verify endpoint.
+    </ResponseField>
+    <ResponseField name="recipient" type="string">
+      Normalised recipient number without the leading `+`.
+    </ResponseField>
+    <ResponseField name="status" type="string">
+      Gateway acceptance status. `sent` means the SMS gateway accepted the request; it does not guarantee handset delivery.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<Warning>
+  Store `pinId` on your server, tied to the authenticated session or request context. Do not pass `pinId` to the browser or mobile client — anyone who holds the `pinId` can attempt verification.
+</Warning>
+
+---
+
+## Verify an OTP
+
+After the user enters the code, call the verify endpoint with the `pinId` and the code they provided.
+
+```http
+POST /api/sms/otp/verify
+```
+
+<ParamField body="pinId" type="string" required>
+  The `pinId` returned by the send endpoint.
+</ParamField>
+
+<ParamField body="pin" type="string" required>
+  The code entered by the user. Also accepted as `otp` or `code` — all three field names are equivalent.
+</ParamField>
+
+```bash
+curl -X POST "{{baseUrl}}/api/sms/otp/verify" \
+  -H "Authorization: Bearer kfotp_your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "pinId": "123456789",
+    "pin": "1234"
+  }'
+```
+
+### Verify responses
+
+<Tabs>
+  <Tab title="Success">
+    ```json
+    {
+      "success": true,
+      "message": "OTP verified"
+    }
+    ```
+
+    When `success` is `true`, treat the phone number as verified and proceed with the user's intended action.
+  </Tab>
+  <Tab title="Invalid code">
+    ```json
+    {
+      "success": false,
+      "message": "Invalid OTP"
+    }
+    ```
+
+    The user entered an incorrect code. Increment your attempt counter and prompt them to try again, or re-send the OTP.
+  </Tab>
+  <Tab title="Expired">
+    ```json
+    {
+      "success": false,
+      "message": "OTP has expired"
+    }
+    ```
+
+    The code existed but its expiry window has passed. Prompt the user to request a new code and call the send endpoint again.
+  </Tab>
+  <Tab title="Attempt limit reached">
+    ```json
+    {
+      "success": false,
+      "message": "Too many attempts"
+    }
+    ```
+
+    The `pinId` is locked after too many incorrect guesses. Send a fresh OTP to issue a new `pinId`.
+  </Tab>
+</Tabs>
+
+---
+
+## OTP logs
+
+Retrieve a record of every OTP request, including failed and expired attempts, for debugging and audit purposes.
+
+```http
+GET /api/sms/otp/logs?limit=50
+```
+
+<ParamField query="limit" type="number" default="50">
+  Number of log entries to return per page. Maximum is 100.
+</ParamField>
+
+```bash
+curl "{{baseUrl}}/api/sms/otp/logs?limit=50" \
+  -H "Authorization: Bearer kfotp_your_token"
+```
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "pinId": "123456789",
+      "recipient": "255700000000",
+      "status": "verified",
+      "attempts": 1,
+      "createdAt": "2026-05-07T10:22:00Z",
+      "verifiedAt": "2026-05-07T10:22:45Z"
+    }
+  ]
+}
+```
+
+---
+
+## Billing
+
+- Sending an OTP deducts SMS credits from your account after the gateway accepts the request.
+- Verifying an OTP does not consume additional credits.
+- Failed sends, incorrect PINs, and expired PINs are logged at no additional cost.
+
+---
+
+## Security best practices
+
+<Steps>
+  <Step title="Always call the OTP API from your backend">
+    Never call the OTP API from browser JavaScript or mobile app code. Your `kfotp_` token must stay on the server. Exposing it allows anyone to send OTPs at your expense and enumerate phone numbers.
+  </Step>
+  <Step title="Store pinId server-side only">
+    Keep `pinId` in your server session or database. Do not pass it to the client as a cookie, URL parameter, or API response. The client should only ever see the verification result.
+  </Step>
+  <Step title="Rate-limit your forms before calling the API">
+    Apply your own rate limiting to login and sign-up forms before each API call reaches KarFlows. This prevents automated scripts from triggering large numbers of OTP sends.
+  </Step>
+  <Step title="Set reasonable expiry windows">
+    Use the shortest `expiresIn` value that still gives users enough time to read and enter the code. Five minutes (300 seconds) is a sensible default for most flows.
+  </Step>
+  <Step title="Handle all error states explicitly">
+    Distinguish between `Invalid OTP`, `OTP has expired`, and `Too many attempts` in your UI. Showing the right message reduces support requests and helps users recover without re-contacting you.
+  </Step>
+</Steps>

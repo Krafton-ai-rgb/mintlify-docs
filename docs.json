@@ -1,0 +1,87 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "luma",
+  "name": "KarFlows",
+  "colors": {
+    "primary": "#868686",
+    "light": "#191919",
+    "dark": "#eaeaea"
+  },
+  "favicon": "https://media.brand.dev/7e034805-20a9-4130-89c0-5c7cc1961abb.jpg",
+  "logo": {
+    "light": "https://media.brand.dev/f1ad1bef-a98e-4e96-abc7-820dadf70c7d.jpg",
+    "dark": "https://media.brand.dev/f1ad1bef-a98e-4e96-abc7-820dadf70c7d.jpg"
+  },
+  "navbar": {
+    "primary": {
+      "type": "button",
+      "label": "Dashboard",
+      "href": "https://your-karflows-domain.com/user"
+    }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/channels",
+              "concepts/sender-names",
+              "concepts/flows",
+              "concepts/unified-routing"
+            ]
+          },
+          {
+            "group": "Messaging APIs",
+            "pages": [
+              "apis/unified",
+              "apis/sms",
+              "apis/otp",
+              "apis/whatsapp-qr",
+              "apis/meta-whatsapp",
+              "apis/recipes"
+            ]
+          },
+          {
+            "group": "SDKs",
+            "pages": [
+              "sdks/overview",
+              "sdks/node",
+              "sdks/python",
+              "sdks/php",
+              "sdks/go",
+              "sdks/csharp",
+              "sdks/curl"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/webhooks",
+              "reference/error-codes",
+              "reference/rate-limits",
+              "reference/security",
+              "reference/logs",
+              "reference/status-model",
+              "reference/versioning",
+              "changelog"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "api": {
+    "openapi": "openapi/karflows.yaml"
+  }
+}

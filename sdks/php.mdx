@@ -1,0 +1,206 @@
+---
+title: "Send Messages with the KarFlows PHP SDK"
+description: "Integrate KarFlows into PHP apps using plain cURL or the Laravel HTTP client. Send unified messages and OTPs from WordPress, Laravel, or any PHP project."
+---
+
+KarFlows works with any PHP HTTP client. This guide covers two common approaches: plain PHP cURL (compatible with any PHP project including WordPress and WHMCS) and the Laravel HTTP client (the recommended approach for Laravel applications). The API calls and request structure are identical — only the syntax differs.
+
+## Prerequisites
+
+<Steps>
+  <Step title="Set your environment variables">
+    Store your credentials outside your source code. For plain PHP, set them at the server level or use a `.env` loader:
+
+    ```bash
+    export KARFLOWS_BASE_URL="https://your-karflows-domain.com"
+    export KARFLOWS_UNIFIED_TOKEN="your_unified_token_here"
+    ```
+
+    For Laravel, add them to your `.env` file and reference them through `config/services.php`.
+  </Step>
+  <Step title="Configure Laravel services (Laravel only)">
+    Add your KarFlows credentials to `config/services.php`:
+
+    ```php config/services.php
+    'karflows' => [
+        'base_url'      => env('KARFLOWS_BASE_URL', 'https://your-karflows-domain.com'),
+        'unified_token' => env('KARFLOWS_UNIFIED_TOKEN'),
+    ],
+    ```
+  </Step>
+</Steps>
+
+## Send a unified message
+
+<Tabs>
+  <Tab title="Plain PHP">
+    Use PHP's built-in cURL extension to send a unified message. This approach works in any PHP environment without additional dependencies.
+
+    ```php send_message.php
+    <?php
+    $payload = [
+        "to"           => "+255700000000",
+        "text"         => "Your booking is confirmed.",
+        "channels"     => ["whatsapp_qr", "sms"],
+        "deliveryMode" => "fallback",
+        "whatsappFrom" => "447405993704",
+        "sender"       => "APPROVED",
+    ];
+
+    $baseUrl = getenv("KARFLOWS_BASE_URL") ?: "https://your-karflows-domain.com";
+    $ch = curl_init($baseUrl . "/api/omni/send");
+
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST           => true,
+        CURLOPT_HTTPHEADER     => [
+            "Authorization: Bearer " . getenv("KARFLOWS_UNIFIED_TOKEN"),
+            "Content-Type: application/json",
+        ],
+        CURLOPT_POSTFIELDS => json_encode($payload),
+    ]);
+
+    $response = curl_exec($ch);
+    curl_close($ch);
+
+    $data = json_decode($response, true);
+    echo $data['data']['reference'] ?? 'No reference returned';
+    ```
+  </Tab>
+  <Tab title="Laravel">
+    The Laravel HTTP client wraps Guzzle with a fluent interface. It handles JSON encoding, headers, and response parsing for you.
+
+    ```php SendMessage.php
+    <?php
+    use Illuminate\Support\Facades\Http;
+
+    $response = Http::withToken(config('services.karflows.unified_token'))
+        ->post(config('services.karflows.base_url') . '/api/omni/send', [
+            'to'           => '+255700000000',
+            'text'         => 'Your order has been received.',
+            'channels'     => ['whatsapp_qr', 'sms'],
+            'deliveryMode' => 'fallback',
+            'whatsappFrom' => '447405993704',
+            'sender'       => 'APPROVED',
+        ]);
+
+    return $response->json();
+    ```
+  </Tab>
+</Tabs>
+
+<Note>
+Set `deliveryMode` to `"fallback"` to attempt channels in the order listed, stopping at the first successful delivery. Use `"all"` to send to all channels at once.
+</Note>
+
+## OTP flow
+
+<Tabs>
+  <Tab title="Plain PHP">
+    ### Send an OTP
+
+    ```php otp_send.php
+    <?php
+    function sendOtp(string $to): array {
+        $baseUrl = getenv("KARFLOWS_BASE_URL") ?: "https://your-karflows-domain.com";
+        $ch = curl_init($baseUrl . "/api/omni/otp/send");
+
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST           => true,
+            CURLOPT_HTTPHEADER     => [
+                "Authorization: Bearer " . getenv("KARFLOWS_UNIFIED_TOKEN"),
+                "Content-Type: application/json",
+            ],
+            CURLOPT_POSTFIELDS => json_encode([
+                "to"       => $to,
+                "channels" => ["whatsapp_qr", "sms"],
+            ]),
+        ]);
+
+        $response = curl_exec($ch);
+        curl_close($ch);
+
+        return json_decode($response, true);
+    }
+
+    // Store $result['pinId'] in the session for the verify step
+    $result = sendOtp("+255700000000");
+    $_SESSION['karflows_pin_id'] = $result['pinId'];
+    ```
+
+    ### Verify an OTP
+
+    ```php otp_verify.php
+    <?php
+    function verifyOtp(string $pinId, string $pin): array {
+        $baseUrl = getenv("KARFLOWS_BASE_URL") ?: "https://your-karflows-domain.com";
+        $ch = curl_init($baseUrl . "/api/omni/otp/verify");
+
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST           => true,
+            CURLOPT_HTTPHEADER     => [
+                "Authorization: Bearer " . getenv("KARFLOWS_UNIFIED_TOKEN"),
+                "Content-Type: application/json",
+            ],
+            CURLOPT_POSTFIELDS => json_encode([
+                "pinId" => $pinId,
+                "pin"   => $pin,
+            ]),
+        ]);
+
+        $response = curl_exec($ch);
+        curl_close($ch);
+
+        return json_decode($response, true);
+    }
+
+    $result = verifyOtp($_SESSION['karflows_pin_id'], $_POST['otp_code']);
+
+    if ($result['success'] ?? false) {
+        echo "Verification successful.";
+    } else {
+        echo "Invalid or expired code.";
+    }
+    ```
+  </Tab>
+  <Tab title="Laravel">
+    ### Send an OTP
+
+    ```php SendOtp.php
+    <?php
+    use Illuminate\Support\Facades\Http;
+
+    $response = Http::withToken(config('services.karflows.unified_token'))
+        ->post(config('services.karflows.base_url') . '/api/omni/otp/send', [
+            'to'       => '+255700000000',
+            'channels' => ['whatsapp_qr', 'sms'],
+        ]);
+
+    $pinId = $response->json('pinId');
+    session(['karflows_pin_id' => $pinId]);
+    ```
+
+    ### Verify an OTP
+
+    ```php VerifyOtp.php
+    <?php
+    use Illuminate\Support\Facades\Http;
+
+    $response = Http::withToken(config('services.karflows.unified_token'))
+        ->post(config('services.karflows.base_url') . '/api/omni/otp/verify', [
+            'pinId' => session('karflows_pin_id'),
+            'pin'   => $request->input('otp_code'),
+        ]);
+
+    if ($response->json('success')) {
+        // proceed with verified user
+    }
+    ```
+  </Tab>
+</Tabs>
+
+<Tip>
+In Laravel, wrap your KarFlows calls in a dedicated service class (e.g. `App\Services\KarFlowsService`) and register it in the service container. This makes it easy to mock the service in feature tests.
+</Tip>

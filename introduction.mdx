@@ -1,0 +1,32 @@
+---
+title: "KarFlows: multi-channel messaging for your app"
+description: "KarFlows gives you one API to send SMS, OTP codes, and WhatsApp messages with automatic channel fallback and full delivery logging."
+---
+
+KarFlows is a multi-channel messaging platform that lets your application send transactional messages, OTP verification codes, and WhatsApp notifications through a single API. Instead of integrating separate providers for each channel, you configure your delivery preferences once in KarFlows and it handles the routing, fallback logic, and audit trail for you.
+
+## What KarFlows offers
+
+KarFlows exposes five APIs covering the most common messaging needs:
+
+| Product | Use it for |
+| --- | --- |
+| Unified Messaging API | WhatsApp-first delivery with SMS fallback in a single request |
+| SMS REST API | Transactional text messages to any phone number |
+| OTP API | Generating, delivering, and verifying one-time codes |
+| WhatsApp QR API | WhatsApp messages sent from a connected QR-linked device |
+| Meta WhatsApp API | Template and session messages via the WhatsApp Cloud API |
+
+## Base URL
+
+All API requests go to the domain where your KarFlows instance is installed:
+
+```text
+https://your-karflows-domain.com
+```
+
+Replace `your-karflows-domain.com` with your actual KarFlows domain in every request. The examples in this documentation use `{{baseUrl}}` as a placeholder for this value.
+
+## Provider privacy
+
+KarFlows acts as the API layer between your application and the underlying messaging providers. Provider configuration, credentials, and routing rules are managed inside KarFlows by your account administrator and are not exposed through the customer-facing APIs.

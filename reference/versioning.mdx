@@ -1,0 +1,56 @@
+---
+title: "KarFlows API Versioning Policy and Stability Guarantees"
+description: "Understand how KarFlows versions its API, what changes are considered safe, what is guaranteed to stay stable, and how breaking changes will be communicated."
+---
+
+KarFlows is committed to keeping your integration stable as the platform grows. This page explains the current versioning state of the API, what types of changes you can expect without notice, and what KarFlows will never change without a migration path.
+
+## Current API version
+
+The current KarFlows API version is `v1`. Several endpoints are not yet formally versioned in their URL path but are treated as stable customer APIs with the same compatibility guarantees:
+
+```text
+/api/sms/send
+/api/omni/send
+/api/qr/rest/send_message
+```
+
+These paths will remain functional. KarFlows will not remove or break them without providing a versioned replacement and a migration period.
+
+## What KarFlows can add without notice
+
+The following changes are considered backwards-compatible and may be made to any API version at any time. Build your integration to tolerate them:
+
+- **New optional request fields** — Ignore fields you do not recognize in request documentation.
+- **New response fields** — Parse only the fields you need. Do not fail if the response contains unfamiliar keys.
+- **New log fields** — Log entries may gain additional metadata over time.
+- **New enum values** — New values may be added to status fields or event type lists when documented. Handle unknown enum values gracefully rather than treating them as errors.
+
+<Tip>
+Write defensive deserialization. If your code throws an exception when it encounters an unknown JSON key or an unrecognized status value, a backwards-compatible API update can break your integration.
+</Tip>
+
+## What KarFlows will not change
+
+KarFlows treats the following as guaranteed stable within a major version:
+
+- **Required request fields** — Fields that are required today will remain required, and their names and types will not change.
+- **Token behavior** — Token format, placement in the `Authorization` header, and error responses for invalid tokens will remain consistent.
+- **Existing status names** — Status values documented in [Status Model](/reference/status-model) will not be renamed or removed within a major version.
+- **Existing endpoint paths** — Active endpoint paths will not be removed or renamed without a migration path.
+
+## How breaking changes are handled
+
+When a breaking change is necessary, KarFlows will:
+
+1. Introduce a new versioned endpoint path, for example `/api/v2/omni/send`.
+2. Keep the previous endpoint fully operational while customers migrate.
+3. Announce the change in the [Changelog](/changelog) and through account communications before any sunset date.
+
+<Info>
+A breaking change is any modification that would cause a correctly implemented integration to stop working or produce incorrect results without code changes on your end.
+</Info>
+
+## Pinning to a stable version
+
+If your integration is sensitive to any response shape changes, pin to explicit field access rather than relying on response ordering or total field count. When a new versioned endpoint is released, test against it in a non-production environment before migrating.
